@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-import httpx
+import httpx2 as httpx   # httpx2 ships with the app (via anthropic); plain httpx is only a dev dependency
 from fastapi.testclient import TestClient
 
 from fakes import FakeFlickr, CFG
