@@ -154,6 +154,16 @@ function VisitorsCard() {
       ${d.city && html`<div class="glance-row"><span class="muted">Most from ${d.city}</span></div>`}`}<//>`;
 }
 
+// Grafana's dashboards for both houses (signed in only), opened through this site at /grafana/ (web/grafana.py).
+// Hidden unless the server has GRAFANA_URL.
+function GrafanaCard() {
+  const d = useGlance("/api/grafana/glance", 300000);
+  if (!d?.enabled) return null;
+  return html`<${Section} href="/grafana/" title="Grafana" line="Home, weather, network and homelab dashboards">
+    ${d.up ? html`<div class="glance-row"><b>${num(d.dashboards)}</b><span>dashboards</span></div>`
+      : html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>`}<//>`;
+}
+
 // Highlights: running totals and streaks that mean something from the first week of history, each linking to
 // where it comes from. "Record" only once there's more than a year to compare with (the server decides).
 function Hl({ href, label, value, note, record }) {
@@ -230,7 +240,7 @@ export function Home({ session, pending, queued, health }) {
       <p class="muted">Photos, live weather, APRS radio and music, in one place.</p>
     </header>
     <nav class="homecards" aria-label="Sections">
-      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}
+      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} /><${GrafanaCard} />`}
     </nav>
     <${HealthPanel} health=${health} fix=${session} />
     <${Highlights} />
