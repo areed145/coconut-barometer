@@ -239,7 +239,7 @@ def _restore_on_start(cfg, store):
 def _restore_and_reload(cfg, store, config_path):
     """_restore_on_start, then the settings read again when a backup was restored: cfg came from the
     database it replaced, before the backup's encryption key was installed, so its API keys would
-    stay blank (Flickr: 'NoneType' object has no attribute 'api') until the next restart."""
+    stay blank until the next restart."""
     restored = _restore_on_start(cfg, store)
     if restored is store:
         return cfg, store
