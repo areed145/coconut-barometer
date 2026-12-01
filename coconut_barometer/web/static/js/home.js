@@ -164,6 +164,25 @@ function GrafanaCard() {
       : html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>`}<//>`;
 }
 
+// fuzer (signed in only): its logo, linking to it. It has its own sign-in, so this is just the way there.
+// Hidden unless the server has FUZER_URL (web/fuzer.py). The logo is fuzer's own mark and wordmark (fuzer repo,
+// ui/src/brand.tsx), colored by --fz-* in app.css so it follows the light and dark themes as it does in fuzer.
+const FZ_WORD = "M41.928 22V9.16Q41.928 7.768 42.528 6.7Q43.128 5.632 44.232 5.008Q45.336 4.384 46.824 4.384Q47.952 4.384 48.768 4.768Q49.584 5.152 50.232 5.824L48.24 7.84Q47.976 7.576 47.664 7.432Q47.352 7.288 46.872 7.288Q46.008 7.288 45.54 7.756Q45.072 8.224 45.072 9.088V22ZM39.24 13.168V10.408H48.504V13.168Z M55.192 22.24Q53.656 22.24 52.468 21.592Q51.28 20.944 50.608 19.792Q49.936 18.64 49.936 17.128V10.408H53.104V17.056Q53.104 17.776 53.344 18.292Q53.584 18.808 54.064 19.072Q54.544 19.336 55.192 19.336Q56.176 19.336 56.728 18.736Q57.28 18.136 57.28 17.056V10.408H60.424V17.128Q60.424 18.664 59.764 19.816Q59.104 20.968 57.916 21.604Q56.728 22.24 55.192 22.24Z M61.904 20.2 68.048 12.208H71.84L65.696 20.2ZM61.904 22V20.2L64.4 19.264H71.696V22ZM62.336 13.144V10.408H71.84V12.208L69.32 13.144Z M79.248 22.24Q77.424 22.24 76.008 21.46Q74.592 20.68 73.764 19.312Q72.936 17.944 72.936 16.192Q72.936 14.464 73.74 13.108Q74.544 11.752 75.936 10.948Q77.328 10.144 79.032 10.144Q80.712 10.144 81.996 10.9Q83.28 11.656 84.012 12.964Q84.744 14.272 84.744 15.928Q84.744 16.24 84.708 16.564Q84.672 16.888 84.576 17.296L74.832 17.32V14.968L83.112 14.944L81.84 15.928Q81.792 14.896 81.468 14.2Q81.144 13.504 80.532 13.132Q79.92 12.76 79.032 12.76Q78.096 12.76 77.4 13.18Q76.704 13.6 76.332 14.356Q75.96 15.112 75.96 16.144Q75.96 17.2 76.356 17.98Q76.752 18.76 77.496 19.18Q78.24 19.6 79.224 19.6Q80.112 19.6 80.832 19.3Q81.552 19 82.08 18.4L83.928 20.248Q83.088 21.232 81.876 21.736Q80.664 22.24 79.248 22.24Z M86.488 22V10.408H89.632V22ZM89.632 15.592 88.408 14.776Q88.624 12.64 89.656 11.404Q90.688 10.168 92.632 10.168Q93.472 10.168 94.144 10.444Q94.816 10.72 95.368 11.344L93.4 13.6Q93.136 13.312 92.764 13.168Q92.392 13.024 91.912 13.024Q90.904 13.024 90.268 13.66Q89.632 14.296 89.632 15.592Z";
+const FuzerLogo = () => html`<svg class="fuzer-logo" viewBox="0 0 96.51 32" role="img" aria-label="fuzer">
+  <mask id="fz-home-gap" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+    <rect width="32" height="32" fill="#fff" /><circle cx="16" cy="16" r="6" fill="#000" /></mask>
+  <g class="fz-ink" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" mask="url(#fz-home-gap)">
+    <path d="M16 3.5 26.83 9.75v12.5L16 28.5 5.17 22.25V9.75Z" /><path d="M16 3.5V16m10.83 6.25L16 16M5.17 22.25 16 16" /></g>
+  <circle class="fz-hub" cx="16" cy="16" r="4.4" /><path class="fz-word" d=${FZ_WORD} /></svg>`;
+
+function FuzerCard() {
+  const d = useGlance("/api/fuzer/glance", 300000);
+  if (!d?.enabled) return null;
+  return html`<${Section} href=${d.url} title=${html`<${FuzerLogo} />`} line="Opens fuzer in this tab; it has its own Microsoft sign-in">
+    <div class="glance-row">${d.up ? html`<span>Up</span><span class="muted">${d.url.replace(/^https?:\/\//, "")}</span>`
+      : html`<span class="muted">fuzer isn't answering</span>`}</div><//>`;
+}
+
 // Highlights: running totals and streaks that mean something from the first week of history, each linking to
 // where it comes from. "Record" only once there's more than a year to compare with (the server decides).
 function Hl({ href, label, value, note, record }) {
@@ -240,7 +259,7 @@ export function Home({ session, pending, queued, health }) {
       <p class="muted">Photos, live weather, APRS radio and music, in one place.</p>
     </header>
     <nav class="homecards" aria-label="Sections">
-      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}
+      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}${session && html`<${FuzerCard} />`}
     </nav>
     <${HealthPanel} health=${health} fix=${session} />
     <${Highlights} />

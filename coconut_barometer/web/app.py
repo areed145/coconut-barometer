@@ -25,7 +25,7 @@ from ..store import SchemaTooNew
 from ..store.db import SLOW_SECONDS, running
 from .api import admin, analytics, aprs, auth, gallery, home, maps, music, push, review, setup, status, sync, visitors, weather
 from .deps import session
-from . import assets, grafana, share
+from . import assets, fuzer, grafana, share
 from .runtime import Runtime
 from .security import security_headers
 
@@ -138,6 +138,7 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
     for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, push, admin, visitors, music):
         app.include_router(module.router)
     app.include_router(grafana.router)     # /grafana/ behind the site's login, when GRAFANA_URL is set
+    app.include_router(fuzer.router)       # the fuzer Home card, when FUZER_URL is set
 
     @app.get("/sw.js", include_in_schema=False)
     def service_worker():
