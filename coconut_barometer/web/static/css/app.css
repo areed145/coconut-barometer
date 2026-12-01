@@ -1025,3 +1025,10 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .soundtrack img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; }
 .soundtrack figcaption { padding: 4px 6px; font-size: var(--text-xs); color: #fff; text-shadow: 0 1px 2px #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poster canvas { display: block; max-width: min(100%, 420px); height: auto; border-radius: var(--r-sm); margin-bottom: var(--s2); }
+
+/* Grafana inside the site (grafana.js): a picker row, then the dashboard filling the rest of the screen. */
+.grafana-page { display: flex; flex-direction: column; gap: var(--s3); }
+.grafana-bar { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
+.grafana-bar select { min-height: var(--control-h); max-width: 100%; }
+.grafana-frame { width: 100%; height: calc(100dvh - var(--header-h) - 120px - var(--safe-b)); min-height: 420px;
+  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }

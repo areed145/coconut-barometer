@@ -29,10 +29,12 @@ class GrafanaProxyTest(unittest.TestCase):
         def fake_grafana(req: httpx.Request) -> httpx.Response:
             self.seen.append(req)
             if req.url.path == "/grafana/api/search":
-                return httpx.Response(200, json=[{"uid": "home"}, {"uid": "topology"}])
+                return httpx.Response(200, json=[{"uid": "topology", "title": "Topology", "folderTitle": "Homelab"},
+                                                 {"uid": "home", "title": "Home", "folderTitle": "Homelab"},
+                                                 {"uid": "energy", "title": "Retired · Energy", "tags": ["retired"]}])
             return httpx.Response(200, headers=[("content-type", "text/html"), ("set-cookie", "grafana_session=a; Path=/grafana"),
                                                 ("set-cookie", "grafana_session_expiry=1; Path=/grafana")],
-                                  text="<html>grafana " + req.url.path + "</html>")
+                                  text="<html><head><title>Grafana</title></head>grafana " + req.url.path + "</html>")
 
         env = mock.patch.dict(os.environ, {"GRAFANA_URL": "http://grafana.test:3000/"})
         env.start()
@@ -71,6 +73,8 @@ class GrafanaProxyTest(unittest.TestCase):
         self.assertNotIn(COOKIE, sent.headers["cookie"])                     # the site's session stays here
         self.assertEqual(len(r.headers.get_list("set-cookie")), 2)            # both of Grafana's cookies come back
         self.assertNotIn("content-security-policy", r.headers)                # Grafana's pages need their inline scripts
+        self.assertEqual(r.headers["x-frame-options"], "SAMEORIGIN")          # framed on the site's Grafana page only
+        self.assertIn('<link rel="stylesheet" href="/static/css/grafana-theme.css"></head>', r.text)   # the site's look
         self.assertEqual(r.headers["x-content-type-options"], "nosniff")
 
     def test_posts_need_no_site_csrf_token(self):
@@ -88,7 +92,8 @@ class GrafanaProxyTest(unittest.TestCase):
 
     def test_glance(self):
         self.login()
-        self.assertEqual(self.c.get("/api/grafana/glance").json(), {"enabled": True, "up": True, "dashboards": 2})
+        self.assertEqual(self.c.get("/api/grafana/glance").json(), {"enabled": True, "up": True, "dashboards": 2, "items": [
+            {"uid": "home", "title": "Home", "folder": "Homelab"}, {"uid": "topology", "title": "Topology", "folder": "Homelab"}]})   # retired left out
 
     def test_off_without_grafana_url(self):
         self.login()

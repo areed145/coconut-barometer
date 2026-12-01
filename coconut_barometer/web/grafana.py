@@ -21,13 +21,14 @@ from urllib.parse import quote
 
 import httpx2 as httpx   # httpx2 ships with the app (via anthropic); plain httpx is only a dev dependency
 from fastapi import APIRouter, Depends, Request
-from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response, StreamingResponse
 from starlette.background import BackgroundTask
 
 from .deps import client_ip, viewer
 from .security import COOKIE
 
 USER_HEADER = "X-WEBAUTH-USER"
+THEME = b'<link rel="stylesheet" href="/static/css/grafana-theme.css">'   # the site's look (static/css/grafana-theme.css)
 # Not passed on, either way: per-connection headers, plus the ones this proxy sets itself.
 HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "trailers",
        "transfer-encoding", "upgrade", "content-length", "content-encoding"}
@@ -71,16 +72,20 @@ def forward_headers(request: Request, username: str) -> dict[str, str]:
 
 @router.get("/api/grafana/glance")
 async def glance(request: Request, sess=Depends(viewer)):
-    """For the Home card: whether Grafana is set up here, and how many dashboards it has."""
+    """For the Home card and the Grafana page's picker: whether Grafana is set up here, and its dashboards (Home first,
+    then by folder and title). Ones tagged "retired" are kept in Grafana but left out here."""
     if not sess or not base_url():
         return JSONResponse({"enabled": False})
     try:
         r = await _http().get(base_url() + "/grafana/api/search", params={"type": "dash-db", "limit": 500},
                               headers={USER_HEADER: sess["username"]}, timeout=10)
         r.raise_for_status()
-        return {"enabled": True, "up": True, "dashboards": len(r.json())}
+        items = [{"uid": d["uid"], "title": d.get("title") or d["uid"], "folder": d.get("folderTitle") or ""}
+                 for d in r.json() if d.get("uid") and "retired" not in (d.get("tags") or [])]
+        items.sort(key=lambda d: (d["uid"] != "home", d["folder"].lower(), d["title"].lower()))
+        return {"enabled": True, "up": True, "dashboards": len(items), "items": items}
     except Exception:
-        return {"enabled": True, "up": False, "dashboards": None}
+        return {"enabled": True, "up": False, "dashboards": None, "items": []}
 
 
 @router.api_route("/grafana", methods=METHODS)
@@ -104,8 +109,14 @@ async def proxy(request: Request, path: str = "", sess=Depends(viewer)):
         r = await _http().send(upstream, stream=True)
     except httpx.HTTPError:
         return JSONResponse({"detail": "Grafana isn't answering"}, status_code=502)
+    headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in r.headers.multi_items() if k.lower() not in HOP]
+    if r.status_code == 200 and r.headers.get("content-type", "").startswith("text/html"):
+        page = await r.aread()                 # Grafana's app page (small): add the site's stylesheet to it
+        await r.aclose()
+        response = Response(page.replace(b"</head>", THEME + b"</head>", 1), status_code=200)
+        response.raw_headers = [*response.raw_headers, *headers]     # its own content-length, then Grafana's headers
+        return response
     # aiter_bytes: undoes any compression Grafana adds anyway (its content-encoding isn't passed on; this app gzips)
     response = StreamingResponse(r.aiter_bytes(), status_code=r.status_code, background=BackgroundTask(r.aclose))
-    response.raw_headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in r.headers.multi_items()
-                            if k.lower() not in HOP]
+    response.raw_headers = headers
     return response
