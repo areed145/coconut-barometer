@@ -19,7 +19,7 @@ from __future__ import annotations
 import os
 from urllib.parse import quote
 
-import httpx
+import httpx2 as httpx   # httpx2 ships with the app (via anthropic); plain httpx is only a dev dependency
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, RedirectResponse, StreamingResponse
 from starlette.background import BackgroundTask
