@@ -154,12 +154,12 @@ function VisitorsCard() {
       ${d.city && html`<div class="glance-row"><span class="muted">Most from ${d.city}</span></div>`}`}<//>`;
 }
 
-// Grafana's dashboards for both houses (signed in only), opened through this site at /grafana/ (web/grafana.py).
+// Grafana's dashboards for both houses (signed in only): opens the Grafana page (grafana.js), inside the site.
 // Hidden unless the server has GRAFANA_URL.
 function GrafanaCard() {
   const d = useGlance("/api/grafana/glance", 300000);
   if (!d?.enabled) return null;
-  return html`<${Section} href="/grafana/" title="Grafana" line="Home, weather, network and homelab dashboards">
+  return html`<${Section} href="#/grafana" title="Grafana" line="Home, weather, network and homelab dashboards">
     ${d.up ? html`<div class="glance-row"><b>${num(d.dashboards)}</b><span>dashboards</span></div>`
       : html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>`}<//>`;
 }

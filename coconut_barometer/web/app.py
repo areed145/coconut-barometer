@@ -104,8 +104,12 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
         response = await call_next(request)
         proxied = request.url.path == "/grafana" or request.url.path.startswith("/grafana/")
         for k, v in headers.items():
-            if not (proxied and k == "Content-Security-Policy"):   # Grafana's pages need their own inline scripts
-                response.headers.setdefault(k, v)
+            if proxied and k == "Content-Security-Policy":       # Grafana's pages need their own inline scripts
+                continue
+            if proxied and k == "X-Frame-Options":                # shown in a frame on this site's Grafana page, nowhere else
+                response.headers["X-Frame-Options"] = "SAMEORIGIN"
+                continue
+            response.headers.setdefault(k, v)
         if request.url.path.startswith("/api/"):
             # Data isn't cached, except a picture that says how (Home's radar, once per frame: weather/snapshot.py).
             if not (response.headers.get("content-type", "").startswith("image/") or response.status_code == 304) \
