@@ -27,3 +27,11 @@ body.app-grafana section[class*="-panel-container"] {
 }
 body.app-grafana [class*="hover-container-widget"] { background: var(--cb-surface-2) !important; }
 body.app-grafana [data-testid="data-testid Dashboard link"] { border-radius: 999px !important; }
+
+/* In the site's Grafana page (grafana.js marks the frame's html with cb-embed): the dashboard alone, on the page's
+   background. The site's picker replaces Grafana's controls row (time range, refresh, dashboard links: "Open in
+   Grafana" has them), and the kiosk footer goes. */
+html.cb-embed, html.cb-embed body.app-grafana { background: transparent !important; }
+html.cb-embed :is([data-testid="data-testid dashboard controls"], [data-testid="public-dashboard-footer"]) { display: none !important; }
+html.cb-embed [data-testid="data-testid DashboardSidebarSplitter primary body"] { padding: 0 !important; }   /* the site's own margins */
+html.cb-embed.cb-fit body { overflow: hidden !important; }   /* the frame is the dashboard's height (cb-fit): nothing to scroll in it */

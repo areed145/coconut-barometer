@@ -1038,5 +1038,7 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .grafana-page { display: flex; flex-direction: column; gap: var(--s3); }
 .grafana-bar { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
 .grafana-bar select { min-height: var(--control-h); max-width: 100%; }
-.grafana-frame { width: 100%; height: calc(100dvh - var(--header-h) - 120px - var(--safe-b)); min-height: 420px;
-  border: 1px solid var(--line); border-radius: var(--r-md); background: var(--bg); }
+/* No border or box: grafana.js sizes the frame to the dashboard, so it scrolls with the page. The height here is only
+   until it does (or if it can't), so the page doesn't jump from nothing. */
+.grafana-frame { display: block; width: 100%; height: calc(100dvh - var(--header-h) - 120px - var(--safe-b)); min-height: 420px;
+  border: 0; background: transparent; }
