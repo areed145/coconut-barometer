@@ -68,10 +68,17 @@ class FuzerCardTest(unittest.TestCase):
         self.health = (200, {"ok": False})
         self.assertEqual(self.c.get("/api/fuzer/glance").json()["up"], False)
 
-    def test_off_without_fuzer_url(self):
+    def test_off_with_empty_fuzer_url(self):
         self.login()
         with mock.patch.dict(os.environ, {"FUZER_URL": ""}):
             self.assertEqual(self.c.get("/api/fuzer/glance").json(), {"enabled": False})
+
+    def test_default_address_without_settings(self):
+        self.login()
+        env = {k: v for k, v in os.environ.items() if k not in ("FUZER_URL", "FUZER_HEALTH_URL")}
+        with mock.patch.dict(os.environ, env, clear=True):
+            self.assertEqual(self.c.get("/api/fuzer/glance").json(), {"enabled": True, "url": "https://fuzer.kk6gpv.net", "up": True})
+        self.assertEqual(self.seen, ["https://fuzer.kk6gpv.net/health"])
 
 
 if __name__ == "__main__":

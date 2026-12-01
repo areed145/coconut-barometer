@@ -1,8 +1,8 @@
 """fuzer on the Home page (signed in only): a card with fuzer's logo that opens it.
 
-Set FUZER_URL (its public address, e.g. https://fuzer.kk6gpv.net) and the card shows for anyone signed in here;
-without it the card doesn't show. Whether fuzer is answering comes from its /health, at FUZER_HEALTH_URL if set
-(on the Lake rack, http://fuzer:10000/health, straight to the container beside this one) or else FUZER_URL/health.
+fuzer lives at https://fuzer.kk6gpv.net, so the card needs no setup. FUZER_URL overrides the address (empty hides
+the card); FUZER_HEALTH_URL, if set, is where to ask whether it's up (on the Lake rack, http://fuzer:10000/health,
+straight to the container beside this one), else <address>/health.
 fuzer keeps its own sign-in (Microsoft), so this is only a link: nothing of this site's session goes to fuzer.
 """
 from __future__ import annotations
@@ -17,8 +17,11 @@ from .deps import viewer
 router = APIRouter(include_in_schema=False)
 
 
+DEFAULT_URL = "https://fuzer.kk6gpv.net"
+
+
 def public_url() -> str:
-    return os.environ.get("FUZER_URL", "").strip().rstrip("/")
+    return os.environ.get("FUZER_URL", DEFAULT_URL).strip().rstrip("/")
 
 
 def health_url() -> str:
