@@ -114,7 +114,7 @@ async def proxy(request: Request, path: str = "", sess=Depends(viewer)):
         page = await r.aread()                 # Grafana's app page (small): add the site's stylesheet to it
         await r.aclose()
         response = Response(page.replace(b"</head>", THEME + b"</head>", 1), status_code=200)
-        response.raw_headers = [*headers, (b"content-length", str(len(response.body)).encode())]
+        response.raw_headers = [*response.raw_headers, *headers]     # its own content-length, then Grafana's headers
         return response
     # aiter_bytes: undoes any compression Grafana adds anyway (its content-encoding isn't passed on; this app gzips)
     response = StreamingResponse(r.aiter_bytes(), status_code=r.status_code, background=BackgroundTask(r.aclose))

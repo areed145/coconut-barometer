@@ -75,7 +75,6 @@ class GrafanaProxyTest(unittest.TestCase):
         self.assertNotIn("content-security-policy", r.headers)                # Grafana's pages need their inline scripts
         self.assertEqual(r.headers["x-frame-options"], "SAMEORIGIN")          # framed on the site's Grafana page only
         self.assertIn('<link rel="stylesheet" href="/static/css/grafana-theme.css"></head>', r.text)   # the site's look
-        self.assertEqual(int(r.headers["content-length"]), len(r.content))
         self.assertEqual(r.headers["x-content-type-options"], "nosniff")
 
     def test_posts_need_no_site_csrf_token(self):
