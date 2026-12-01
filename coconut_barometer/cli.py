@@ -236,6 +236,18 @@ def _restore_on_start(cfg, store):
     return store
 
 
+def _restore_and_reload(cfg, store, config_path):
+    """_restore_on_start, then the settings read again when a backup was restored: cfg came from the
+    database it replaced, before the backup's encryption key was installed, so its API keys would
+    stay blank until the next restart."""
+    restored = _restore_on_start(cfg, store)
+    if restored is store:
+        return cfg, store
+    restored.close()
+    cfg = load_config(config_path)
+    return cfg, Store(cfg["database"])
+
+
 def cmd_serve(cfg, store, args):
     """The web app: API + frontend, the review worker and the sync scheduler."""
     import uvicorn
@@ -251,8 +263,8 @@ def cmd_serve(cfg, store, args):
     for chatty in ("httpx", "flickrapi", "aprslib", "websockets"):   # a line per call or packet otherwise
         logging.getLogger(chatty).setLevel(logging.WARNING)
     logger = logging.getLogger("coconut_barometer.serve")
+    cfg, store = _restore_and_reload(cfg, store, args.config)
     web = cfg["web"]
-    store = _restore_on_start(cfg, store)
 
     class _NoQuery(logging.Filter):
         """Access log without query strings (Flickr's one-time login code arrives in one)."""
