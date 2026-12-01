@@ -280,7 +280,7 @@ class SetupTest(unittest.TestCase):
 
     def test_restore_from_another_machine_brings_its_key(self):
         from coconut_barometer import settings as S
-        from coconut_barometer.cli import _restore_on_start
+        from coconut_barometer.cli import _restore_and_reload
 
         laptop = tempfile.mkdtemp()                       # the laptop: a database with an API key in it, its own key
         with mock.patch.dict(os.environ, {"DATA_DIR": laptop}):
@@ -300,7 +300,8 @@ class SetupTest(unittest.TestCase):
         self.rt.store().close()                            # a restart closes every connection to the file
         self.rt.review.store.close()
         server = Store(self.cfg["database"])
-        server = _restore_on_start(self.cfg, server)       # what the restart does
+        cfg, server = _restore_and_reload(self.cfg, server, os.path.join(self.data, "none.yaml"))   # what the restart does
+        self.assertEqual(cfg["flickr"]["api_key"], "laptop-flickr-key")     # read with the installed key, not blank
         self.assertEqual(server.usernames(), ["me"])
         self.assertEqual(S.key_file(), Path(self.data) / "secret.key")
         row = server.secret_rows()["flickr.api_key"]
