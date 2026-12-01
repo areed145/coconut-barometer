@@ -46,6 +46,7 @@
     --ok: #4ade80; --no: #f87171; --warn: #fbbf24;
     --chart-1: #36E8FF; --chart-2: #f17aa6; --chart-3: #4fc28e; --chart-4: #fb923c;
     --shadow-1: 0 1px 4px rgba(0, 0, 0, .5); --shadow-2: 0 6px 20px rgba(0, 0, 0, .55);
+    --fz-ink: #a9bdd4; --fz-hub: #3fc6d4; --fz-word: #e6e9ee;
   }
 }
 :root[data-theme="dark"] {
@@ -54,6 +55,7 @@
     --ok: #4ade80; --no: #f87171; --warn: #fbbf24;
     --chart-1: #36E8FF; --chart-2: #f17aa6; --chart-3: #4fc28e; --chart-4: #fb923c;
     --shadow-1: 0 1px 4px rgba(0, 0, 0, .5); --shadow-2: 0 6px 20px rgba(0, 0, 0, .55);
+    --fz-ink: #a9bdd4; --fz-hub: #3fc6d4; --fz-word: #e6e9ee;
   color-scheme: dark;
 }
 :root[data-theme="light"] { color-scheme: light; }
@@ -261,6 +263,12 @@ main.page { padding: var(--s4) calc(var(--gutter) + var(--safe-r)) calc(var(--s6
 .homecard small { color: var(--muted); font-size: var(--text-sm); }
 /* The Photos card: the newest photo behind it, darkened so the text reads in either theme */
 .homecard.pic { color: #fff; background: #1c1917; }
+/* fuzer's logo on its Home card, in fuzer's own colors (its --brand-* tokens); the dark values sit with the theme above. */
+:root { --fz-ink: #1d3b5c; --fz-hub: #0f8f9c; --fz-word: #1d3b5c; }
+.homecard .fuzer-logo { display: block; height: 40px; width: auto; }
+.fuzer-logo .fz-ink { stroke: var(--fz-ink); }
+.fuzer-logo .fz-hub { fill: var(--fz-hub); }
+.fuzer-logo .fz-word { fill: var(--fz-word); }
 .homecard.pic > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
 .homecard.pic::after { content: ""; position: absolute; inset: 0; z-index: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .45), rgba(0, 0, 0, .25) 45%, rgba(0, 0, 0, .75)); }
 .homecard > :not(img):not(.homebg) { position: relative; z-index: 1; }
