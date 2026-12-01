@@ -25,7 +25,7 @@ from ..store import SchemaTooNew
 from ..store.db import SLOW_SECONDS, running
 from .api import admin, analytics, aprs, auth, gallery, home, maps, music, push, review, setup, status, sync, visitors, weather
 from .deps import session
-from . import assets, share
+from . import assets, grafana, share
 from .runtime import Runtime
 from .security import security_headers
 
@@ -102,8 +102,10 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
     @app.middleware("http")
     async def add_headers(request: Request, call_next):
         response = await call_next(request)
+        proxied = request.url.path == "/grafana" or request.url.path.startswith("/grafana/")
         for k, v in headers.items():
-            response.headers.setdefault(k, v)
+            if not (proxied and k == "Content-Security-Policy"):   # Grafana's pages need their own inline scripts
+                response.headers.setdefault(k, v)
         if request.url.path.startswith("/api/"):
             # Data isn't cached, except a picture that says how (Home's radar, once per frame: weather/snapshot.py).
             if not (response.headers.get("content-type", "").startswith("image/") or response.status_code == 304) \
@@ -131,6 +133,7 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
 
     for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, push, admin, visitors, music):
         app.include_router(module.router)
+    app.include_router(grafana.router)     # /grafana/ behind the site's login, when GRAFANA_URL is set
 
     @app.get("/sw.js", include_in_schema=False)
     def service_worker():
