@@ -48,6 +48,13 @@ def _http() -> httpx.AsyncClient:
     return _client
 
 
+def _raw(value: str) -> bytes:
+    try:
+        return value.encode("latin-1")
+    except UnicodeEncodeError:        # one this proxy added (a username outside Latin-1)
+        return value.encode("utf-8")
+
+
 def forward_headers(request: Request, username: str) -> dict[str, str]:
     """The browser's headers for Grafana: minus hop-by-hop ones, any X-WEBAUTH-* it sent (only this server
     says who you are), and this site's session cookie; plus who's signed in and where the request came from."""
@@ -89,7 +96,10 @@ async def proxy(request: Request, path: str = "", sess=Depends(viewer)):
         return JSONResponse({"detail": "not logged in"}, status_code=401)
     url = f"{base}/grafana/{path}" + (f"?{request.url.query}" if request.url.query else "")
     body = request.stream() if request.method not in ("GET", "HEAD", "OPTIONS") else None
-    upstream = _http().build_request(request.method, url, headers=forward_headers(request, sess["username"]), content=body)
+    # As bytes: Grafana sends some headers that aren't ASCII (X-Panel-Title: "NUC · Lake"), which httpx won't encode itself.
+    # Starlette decoded them as Latin-1, so encoding them back gives the browser's bytes unchanged.
+    headers = [(k.encode("latin-1"), _raw(v)) for k, v in forward_headers(request, sess["username"]).items()]
+    upstream = _http().build_request(request.method, url, headers=headers, content=body)
     try:
         r = await _http().send(upstream, stream=True)
     except httpx.HTTPError:

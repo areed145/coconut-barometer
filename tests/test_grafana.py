@@ -79,6 +79,13 @@ class GrafanaProxyTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(json.loads(self.seen[-1].content), {"queries": []})
 
+    def test_headers_that_arent_ascii_pass_through(self):
+        self.login()                       # Grafana names the panel in a header: "NUC · Lake" (Nov 30: these 500'd)
+        r = self.c.post("/grafana/api/ds/query", json={}, headers={"X-Panel-Title": "NUC \u00b7 Lake".encode()})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.seen[-1].headers.raw[[k.lower() for k, _ in self.seen[-1].headers.raw].index(b"x-panel-title")][1],
+                         "NUC \u00b7 Lake".encode())
+
     def test_glance(self):
         self.login()
         self.assertEqual(self.c.get("/api/grafana/glance").json(), {"enabled": True, "up": True, "dashboards": 2})
