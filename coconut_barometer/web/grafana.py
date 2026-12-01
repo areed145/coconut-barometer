@@ -94,7 +94,8 @@ async def proxy(request: Request, path: str = "", sess=Depends(viewer)):
         r = await _http().send(upstream, stream=True)
     except httpx.HTTPError:
         return JSONResponse({"detail": "Grafana isn't answering"}, status_code=502)
-    response = StreamingResponse(r.aiter_raw(), status_code=r.status_code, background=BackgroundTask(r.aclose))
+    # aiter_bytes: undoes any compression Grafana adds anyway (its content-encoding isn't passed on; this app gzips)
+    response = StreamingResponse(r.aiter_bytes(), status_code=r.status_code, background=BackgroundTask(r.aclose))
     response.raw_headers = [(k.encode("latin-1"), v.encode("latin-1")) for k, v in r.headers.multi_items()
                             if k.lower() not in HOP]
     return response

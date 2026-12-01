@@ -240,7 +240,7 @@ export function Home({ session, pending, queued, health }) {
       <p class="muted">Photos, live weather, APRS radio and music, in one place.</p>
     </header>
     <nav class="homecards" aria-label="Sections">
-      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} /><${GrafanaCard} />`}
+      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}
     </nav>
     <${HealthPanel} health=${health} fix=${session} />
     <${Highlights} />
