@@ -39,6 +39,13 @@ class WebTest(unittest.TestCase):
     def wait(self):
         self.app.state.runtime.review.wait()
 
+    def test_photo_detail_has_counts(self):
+        """The lightbox's views, faves and comments tiles read these from the photo's detail."""
+        self.store.db.execute("UPDATE photos SET views=512, faves=7, comments=3, ispublic=1 WHERE id='1'")
+        self.store.db.commit()
+        d = self.c.get("/api/photos/1").json()
+        self.assertEqual((d["views"], d["faves"], d["comments"]), (512, 7, 3))
+
     def test_photos_filter_by_tag_year_camera_and_album(self):
         x = self.store.db.execute
         x("UPDATE photos SET tags='ramen tokyo', date_taken='2019-07-17 10:00:00' WHERE id='1'")

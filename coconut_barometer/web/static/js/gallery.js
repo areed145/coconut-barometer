@@ -640,6 +640,9 @@ function LightboxView({ photos, index, onIndex, onClose, onNearEnd, autoplay = f
     }
   };
   const d = detail, e = d?.engagement;
+  // The photo's all-time counts. Rows from Analytics and Visitors carry only a period figure (and no counts), so the
+  // photo's own detail is the source; the row's counts stand in until it arrives.
+  const count = (k) => d?.[k] ?? p[k];
   const daily = timeline?.daily || [];
   return html`<div class=${"lightbox" + (info && !playing ? "" : " noinfo") + (playing ? " playing" : "") + (idle ? " idle" : "")}
       ref=${root} onPointerMove=${wake} onPointerDown=${wake} role="dialog" aria-modal="true" aria-label=${p.title || "Photo"}>
@@ -663,8 +666,8 @@ function LightboxView({ photos, index, onIndex, onClose, onNearEnd, autoplay = f
     ${info && !playing && html`<aside>
       <h2>${p.title || "Untitled"}</h2>
       ${d?.description && html`<p class="desc">${plain(d.description)}</p>`}
-      <div class="stats3"><div><b>${num(p.views)}</b><span>views</span></div><div><b>${num(p.faves)}</b><span>faves</span></div>
-        <div><b>${num(p.comments)}</b><span>comments</span></div></div>
+      <div class="stats3"><div><b>${num(count("views"))}</b><span>views</span></div><div><b>${num(count("faves"))}</b><span>faves</span></div>
+        <div><b>${num(count("comments"))}</b><span>comments</span></div></div>
       ${daily.length > 1 && html`<${Chart} height=${120} days=${daily.map((r) => r.day)}
           series=${[{ label: "views/day", values: daily.map((r) => r.views), color: "--chart-1" }]} />`}
       ${d && html`<dl>
