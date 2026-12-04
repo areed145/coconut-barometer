@@ -31,7 +31,8 @@ class GrafanaProxyTest(unittest.TestCase):
             if req.url.path == "/grafana/api/search":
                 return httpx.Response(200, json=[{"uid": "topology", "title": "Topology", "folderTitle": "Homelab"},
                                                  {"uid": "home", "title": "Home", "folderTitle": "Homelab"},
-                                                 {"uid": "energy", "title": "Retired · Energy", "tags": ["retired"]}])
+                                                 {"uid": "energy", "title": "Retired · Energy", "tags": ["retired"]},
+                                                 {"uid": "device", "title": "Device", "tags": ["detail"]}])
             return httpx.Response(200, headers=[("content-type", "text/html"), ("set-cookie", "grafana_session=a; Path=/grafana"),
                                                 ("set-cookie", "grafana_session_expiry=1; Path=/grafana")],
                                   text="<html><head><title>Grafana</title></head>grafana " + req.url.path + "</html>")
@@ -93,7 +94,7 @@ class GrafanaProxyTest(unittest.TestCase):
     def test_glance(self):
         self.login()
         self.assertEqual(self.c.get("/api/grafana/glance").json(), {"enabled": True, "up": True, "dashboards": 2, "items": [
-            {"uid": "home", "title": "Home", "folder": "Homelab"}, {"uid": "topology", "title": "Topology", "folder": "Homelab"}]})   # retired left out
+            {"uid": "home", "title": "Home", "folder": "Homelab"}, {"uid": "topology", "title": "Topology", "folder": "Homelab"}]})   # retired and detail pages left out
 
     def test_off_without_grafana_url(self):
         self.login()

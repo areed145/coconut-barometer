@@ -73,7 +73,8 @@ def forward_headers(request: Request, username: str) -> dict[str, str]:
 @router.get("/api/grafana/glance")
 async def glance(request: Request, sess=Depends(viewer)):
     """For the Home card and the Grafana page's picker: whether Grafana is set up here, and its dashboards (Home first,
-    then by folder and title). Ones tagged "retired" are kept in Grafana but left out here."""
+    then by folder and title). Ones tagged "retired" are kept in Grafana but left out here, and so are "detail" pages
+    (one device's data, say), which are opened from links on other dashboards, not picked from a list."""
     if not sess or not base_url():
         return JSONResponse({"enabled": False})
     try:
@@ -81,7 +82,7 @@ async def glance(request: Request, sess=Depends(viewer)):
                               headers={USER_HEADER: sess["username"]}, timeout=10)
         r.raise_for_status()
         items = [{"uid": d["uid"], "title": d.get("title") or d["uid"], "folder": d.get("folderTitle") or ""}
-                 for d in r.json() if d.get("uid") and "retired" not in (d.get("tags") or [])]
+                 for d in r.json() if d.get("uid") and not {"retired", "detail"} & set(d.get("tags") or [])]
         items.sort(key=lambda d: (d["uid"] != "home", d["folder"].lower(), d["title"].lower()))
         return {"enabled": True, "up": True, "dashboards": len(items), "items": items}
     except Exception:
