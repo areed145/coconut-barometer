@@ -1,0 +1,181 @@
+"""The home digest's archive (signed in only): each day's digest from the Lake rack, to read again.
+
+The homelab repo's digest (web/digest/digest.py, on the same machine as this app on the Lake rack) archives every run
+as <DIGEST_DIR>/YYYY-MM-DD/: digest.json (the digest as an HTML fragment, its lede and "Needs attention" items, its
+charts' titles and, for charts over time, their data), charts/<id>.png. Set DIGEST_DIR (read-only mount) and this
+serves them to the Digest page; without it the page says it isn't set up and the tab stays hidden.
+
+The fragment was written by a model, so it never reaches the page as HTML: it's parsed here into a tree of allowed
+tags (headings, paragraphs, lists, tables, links, emphasis), each with only the attributes it may have; everything
+else is dropped, keeping its text. The page draws that tree with Preact. A <div data-chart="id"> becomes a chart
+node: the interactive chart where there's data for one, else the picture.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+from html.parser import HTMLParser
+
+from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
+
+from .deps import session, viewer
+
+router = APIRouter(include_in_schema=False)
+
+DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+CHART_ID = re.compile(r"^[A-Za-z0-9_]{1,40}$")
+TAGS = {"h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "b", "em", "i", "small", "code", "br", "a", "div", "span",
+        "table", "thead", "tbody", "tr", "th", "td"}
+VOID = {"br"}
+CLASSES = {"attention", "lede", "t"}           # the digest's own: the attention box, the opening lines, small tables
+_cache: dict[str, tuple[float, dict]] = {}     # date -> (mtime, digest.json): the list reads every day's
+
+
+def base() -> str:
+    return os.environ.get("DIGEST_DIR", "").strip()
+
+
+def _safe_href(href: str) -> str | None:
+    h = (href or "").strip()
+    if re.match(r"^https?://", h, re.I) or h.startswith("#/") or (h.startswith("/") and not h.startswith("//")):
+        return h
+    return None
+
+
+class _Tree(HTMLParser):
+    """HTML fragment -> nodes: a string, or {"tag", "attrs", "children"}, or {"chart": id}."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = {"tag": "div", "attrs": {}, "children": []}
+        self.stack = [self.root]
+        self.skip = 0                 # inside <script>/<style>/...: their text goes too
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in ("script", "style", "iframe", "object", "embed", "template", "svg", "math", "noscript"):
+            self.skip += 1
+            return
+        if self.skip:
+            return
+        if tag == "div" and a.get("data-chart"):
+            if CHART_ID.match(a["data-chart"]):
+                self.stack[-1]["children"].append({"chart": a["data-chart"]})
+            return
+        if tag not in TAGS:
+            return
+        keep = {}
+        if tag == "a":
+            href = _safe_href(a.get("href", ""))
+            if href:
+                keep["href"] = href
+        cls = " ".join(c for c in (a.get("class") or "").split() if c in CLASSES)
+        if cls:
+            keep["class"] = cls
+        node = {"tag": tag, "attrs": keep, "children": []}
+        self.stack[-1]["children"].append(node)
+        if tag not in VOID:
+            self.stack.append(node)
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "iframe", "object", "embed", "template", "svg", "math", "noscript"):
+            self.skip = max(0, self.skip - 1)
+            return
+        if self.skip or tag not in TAGS or tag in VOID:
+            return
+        for i in range(len(self.stack) - 1, 0, -1):     # close it, and anything left open inside it
+            if self.stack[i]["tag"] == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        if not self.skip and data:
+            self.stack[-1]["children"].append(data)
+
+
+def to_nodes(fragment: str) -> list:
+    p = _Tree()
+    p.feed(fragment or "")
+    p.close()
+    return p.root["children"]
+
+
+def _load(day: str) -> dict | None:
+    if not base() or not DATE.match(day):
+        return None
+    path = os.path.join(base(), day, "digest.json")
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    hit = _cache.get(day)
+    if hit and hit[0] == mtime:
+        return hit[1]
+    try:
+        with open(path) as f:
+            rec = json.load(f)
+    except (OSError, ValueError):
+        return None
+    _cache[day] = (mtime, rec)
+    return rec
+
+
+def _days() -> list[str]:
+    try:
+        return sorted((d for d in os.listdir(base()) if DATE.match(d)), reverse=True)
+    except OSError:
+        return []
+
+
+@router.get("/api/digest/glance")
+def glance(sess=Depends(viewer)):
+    """Whether the archive is set up here (for the tab), and the newest day."""
+    if not sess or not base():
+        return {"enabled": False}
+    days = _days()
+    return {"enabled": True, "latest": days[0] if days else None, "count": len(days)}
+
+
+@router.get("/api/digest/runs")
+def runs(sess=Depends(session)):
+    """Every archived day, newest first: its lede and what it asked to look at."""
+    if not base():
+        return {"enabled": False, "runs": []}
+    out = []
+    for day in _days():
+        rec = _load(day)
+        if rec:
+            out.append({"date": day, "lede": rec.get("lede", ""), "attention": rec.get("attention", []),
+                        "charts": len(rec.get("charts") or {})})
+    return {"enabled": True, "runs": out}
+
+
+@router.get("/api/digest/runs/{day}")
+def run(day: str, sess=Depends(session)):
+    rec = _load(day)
+    if not rec:
+        raise HTTPException(404, "no digest that day")
+    days = _days()
+    i = days.index(day) if day in days else -1
+    charts = {}
+    for cid, c in (rec.get("charts") or {}).items():
+        if CHART_ID.match(cid):
+            charts[cid] = {"title": c.get("title", ""), "data": c.get("data"),
+                           "png": f"/api/digest/runs/{day}/charts/{cid}.png"}
+    return {"date": day, "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
+            "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts,
+            "newer": days[i - 1] if i > 0 else None, "older": days[i + 1] if 0 <= i < len(days) - 1 else None}
+
+
+@router.get("/api/digest/runs/{day}/charts/{name}")
+def chart_png(day: str, name: str, sess=Depends(session)):
+    cid = name[:-4] if name.endswith(".png") else ""
+    if not base() or not DATE.match(day) or not CHART_ID.match(cid):
+        raise HTTPException(404, "not found")
+    path = os.path.join(base(), day, "charts", f"{cid}.png")
+    if not os.path.isfile(path):
+        raise HTTPException(404, "not found")
+    # An archived day's picture never changes once written (a rerun the same day rewrites it: an hour is short enough)
+    return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})

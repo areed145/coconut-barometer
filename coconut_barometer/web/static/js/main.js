@@ -1,5 +1,5 @@
 // The app shell: first-run setup, top bar (tabs, review count, the Status dot), and the pages: Home (#/), Photos, Weather,
-// Radar and APRS are public; Review, Analytics, Music, Visitors, Status and Settings need a login (and their tabs only show once signed in).
+// Radar and APRS are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
 import { html, render, useState, useEffect, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote } from "./lib.js";
 import { Home } from "./home.js";
 
@@ -35,6 +35,7 @@ const MapPage = lazy(() => import("./map.js"), "MapPage");
 const Gear = lazy(() => import("./gear.js"), "Gear");
 const StatusPage = lazy(() => import("./status.js"), "StatusPage");
 const GrafanaPage = lazy(() => import("./grafana.js"), "GrafanaPage");
+const DigestPage = lazy(() => import("./digest.js"), "DigestPage");
 const Weather = lazy(() => import("./weather.js"), "Weather");
 const Radar = lazy(() => import("./weather.js"), "Radar");
 const AlertPage = lazy(() => import("./alert_page.js"), "AlertPage");
@@ -104,7 +105,7 @@ function AccountMenu({ username, onLogout, onSettings }) {     // username null:
 const PHOTO_TABS = [["photostream", "Photostream"], ["albums", "Albums"], ["trips", "Trips"], ["map", "Map"], ["gear", "Gear"],
                     ["analytics", "Analytics"], ["review", "Review"]];
 const PRIVATE_PHOTO_TABS = ["analytics", "review"];
-const PRIVATE_TABS = ["visitors", "grafana", "status", "settings"];
+const PRIVATE_TABS = ["visitors", "grafana", "digest", "status", "settings"];
 const MUSIC_TABS = [["recent", "Recent"], ["stats", "Stats"], ["artists", "Artists"]];
 const PRIVATE_MUSIC_TABS = ["artists"];      // Recent and Stats are public; the artist graph is signed in only
 // Music's pages before #/music/artists joined the network and the explorer: where their links open now.
@@ -130,6 +131,11 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     const load = () => api("/api/review/jobs", { params: { since: 1e9 } }).then((j) => setQueued(j.queued)).catch(() => {});
     return every(load, 5000);
   }, [session]);
+  const [digestOn, setDigestOn] = useState(false);   // the Digest tab: only where the archive is set up (web/digest.py)
+  useEffect(() => {
+    if (!session) { setDigestOn(false); return; }
+    api("/api/digest/glance").then((g) => setDigestOn(!!g.enabled)).catch(() => {});
+  }, [session]);
   const tab = route[0];
   // On narrow screens the tab rows scroll sideways: keep the selected tab in view.
   useEffect(() => {
@@ -139,7 +145,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } finally { onLogout(); } };
   // Photos is a section: #/photos/<photostream|albums|map|analytics|review>. An album's photos are the
   // photostream filtered to it, so they're listed under Albums.
-  const inPhotos = !["home", "weather", "radar", "aprs", "music", "visitors", "grafana", "status", "settings", "login", "alerts"].includes(tab);
+  const inPhotos = !["home", "weather", "radar", "aprs", "music", "visitors", "grafana", "digest", "status", "settings", "login", "alerts"].includes(tab);
   const sub = tab === "photos" && route[1] || "photostream";
   const next = route.params.next || "#/";
   useEffect(() => { if (session && tab === "login") location.replace(next); }, [session, tab]);
@@ -171,6 +177,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     : route[1] === "trips" ? html`<${AprsTrips} call=${route[2] && decodeURIComponent(route[2])} />` : html`<${Aprs} />`;
   else if (tab === "visitors") page = html`<${Visitors} />`;
   else if (tab === "grafana") page = html`<${GrafanaPage} uid=${route[1]} />`;
+  else if (tab === "digest") page = html`<${DigestPage} date=${route[1]} chart=${route.params.chart} />`;
   else if (tab === "music") page = MUSIC_MOVED[route[1]] ? null : route[1] === "stats" ? html`<${MusicStats} />`
     : route[1] === "artists" ? html`<${MusicArtists} params=${route.params} />` : html`<${MusicRecent} />`;
   else if (tab === "status") page = html`<${StatusPage} health=${health} />`;
@@ -208,7 +215,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
           role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a>
       <nav class="tabs" aria-label="Pages">
         ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}
-        ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && link("grafana", "Grafana")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
+        ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && link("grafana", "Grafana")}${session && digestOn && link("digest", "Digest")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
       </nav>
       <div class="account">
         <${AccountMenu} username=${session?.username} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />
