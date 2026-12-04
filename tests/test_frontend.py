@@ -707,6 +707,15 @@ class FrontendTest(unittest.TestCase):
         self.assertIn("photoDetail(p.id).then(setDetail)", gallery)         # the info panel uses what was preloaded
         self.assertIn("img.src = pick(n.sizes, SHOWN);", gallery)           # never the zoom sizes (Flickr throttles them)
 
+    def test_lightbox_counts_from_detail(self):
+        """The views, faves and comments tiles use the photo's own detail: rows from Analytics and Visitors carry no counts,
+        so they showed dashes there; the row's counts stand in until the detail arrives."""
+        gallery = open(os.path.join(STATIC, "js", "gallery.js")).read()
+        self.assertIn("const count = (k) => d?.[k] ?? p[k];", gallery)
+        for k in ("views", "faves", "comments"):
+            self.assertIn(f'<b>${{num(count("{k}"))}}</b><span>{k}</span>', gallery)
+        self.assertNotIn("${num(p.views)}</b><span>views</span>", gallery)
+
     def test_lightbox_related_strips(self):
         """#124: nearby and same-day strips; a pick browses that strip until Back; See all is the photostream filtered."""
         gallery = open(os.path.join(STATIC, "js", "gallery.js")).read()
