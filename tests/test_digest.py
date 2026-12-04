@@ -1,0 +1,114 @@
+"""The home digest's archive (web/digest.py): signed in only, the days newest first, a day's digest as a tree of
+allowed tags (never HTML), its charts' data and pictures, and nothing outside the archive reachable."""
+import json
+import os
+import tempfile
+import unittest
+from unittest import mock
+
+from fastapi.testclient import TestClient
+
+from fakes import FakeFlickr, CFG
+from coconut_barometer.config import from_dict
+from coconut_barometer.store import Store
+from coconut_barometer.web import digest
+from coconut_barometer.web.app import create_app
+from coconut_barometer.web.security import hash_password
+
+PASSWORD = "correct horse battery"
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+BODY = ('<h1>Home digest</h1><p class="lede" style="x" onclick="steal()">Quiet day. <a href="https://www.kk6gpv.net/grafana/d/home">'
+        'Grafana</a> <a href="javascript:alert(1)">bad</a></p><div class="attention evil"><h2>Needs attention</h2><ul><li>Door</li>'
+        '</ul></div><script>alert(1)</script><style>p{}</style><img src=x onerror=alert(1)><div data-chart="activity"></div>'
+        '<div data-chart="../etc"></div><table class="t"><tr><th>Room</th><td>Kitchen</td></tr></table><iframe src="https://x"></iframe>')
+
+
+def day(root, date, body=BODY, charts=None):
+    d = os.path.join(root, date)
+    os.makedirs(os.path.join(d, "charts"), exist_ok=True)
+    charts = charts if charts is not None else {"activity": {"title": "House activity", "png": "charts/activity.png",
+                                                             "data": {"x": "time", "xs": [1, 2], "panels": []}}}
+    for cid in charts:
+        open(os.path.join(d, "charts", f"{cid}.png"), "wb").write(PNG)
+    json.dump({"date": date, "generated": f"{date}T07:05:00-06:00", "window": "w", "lede": "Quiet day.",
+               "attention": ["Door"], "body": body, "charts": charts}, open(os.path.join(d, "digest.json"), "w"))
+
+
+class DigestArchiveTest(unittest.TestCase):
+    def setUp(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.duckdb")
+        store = Store(path)
+        store.set_password_hash("owner", hash_password(PASSWORD))
+        store.close()
+        self.root = tempfile.mkdtemp()
+        day(self.root, "2026-12-03")
+        day(self.root, "2026-12-04")
+        os.makedirs(os.path.join(self.root, "not-a-day"))
+        open(os.path.join(os.path.dirname(self.root), "secret.txt"), "w").write("no")
+        env = mock.patch.dict(os.environ, {"DIGEST_DIR": self.root})
+        env.start()
+        self.addCleanup(env.stop)
+        digest._cache.clear()
+        cfg = from_dict({**CFG, "database": path, "web": {"allowed_hosts": ["testserver"]}})
+        self.c = TestClient(create_app(cfg, FakeFlickr(), scheduler=False, background=False), base_url="https://testserver")
+        self.addCleanup(self.c.close)
+
+    def login(self):
+        r = self.c.post("/api/auth/login", json={"username": "owner", "password": PASSWORD})
+        self.assertEqual(r.status_code, 200, r.text)
+
+    def test_signed_in_only(self):
+        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": False})
+        for url in ("/api/digest/runs", "/api/digest/runs/2026-12-04", "/api/digest/runs/2026-12-04/charts/activity.png"):
+            self.assertEqual(self.c.get(url).status_code, 401, url)
+
+    def test_days_newest_first(self):
+        self.login()
+        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": True, "latest": "2026-12-04", "count": 2})
+        runs = self.c.get("/api/digest/runs").json()["runs"]
+        self.assertEqual([r["date"] for r in runs], ["2026-12-04", "2026-12-03"])
+        self.assertEqual(runs[0]["attention"], ["Door"])
+
+    def test_a_day_is_a_tree_of_allowed_tags(self):
+        self.login()
+        d = self.c.get("/api/digest/runs/2026-12-04").json()
+        self.assertEqual((d["newer"], d["older"]), (None, "2026-12-03"))
+        flat = json.dumps(d["nodes"])
+        for bad in ("script", "alert", "onclick", "onerror", "style", "javascript:", "iframe", "img", "steal", "evil", "../etc"):
+            self.assertNotIn(bad, flat, bad)
+        lede = d["nodes"][1]
+        self.assertEqual((lede["tag"], lede["attrs"]), ("p", {"class": "lede"}))
+        links = [n for n in lede["children"] if isinstance(n, dict) and n["tag"] == "a"]
+        self.assertEqual(links[0]["attrs"], {"href": "https://www.kk6gpv.net/grafana/d/home"})
+        self.assertEqual(links[1]["attrs"], {})                                   # a javascript: link keeps only its text
+        self.assertEqual(d["nodes"][2]["attrs"], {"class": "attention"})
+        self.assertIn({"chart": "activity"}, d["nodes"])
+        self.assertEqual(d["charts"]["activity"]["png"], "/api/digest/runs/2026-12-04/charts/activity.png")
+        self.assertEqual(d["charts"]["activity"]["data"]["x"], "time")
+
+    def test_pictures_and_nothing_else(self):
+        self.login()
+        r = self.c.get("/api/digest/runs/2026-12-04/charts/activity.png")
+        self.assertEqual((r.status_code, r.headers["content-type"], r.content), (200, "image/png", PNG))
+        for url in ("/api/digest/runs/2026-12-04/charts/missing.png", "/api/digest/runs/2026-12-04/charts/activity.txt",
+                    "/api/digest/runs/2026-12-04/charts/..%2Fdigest.json", "/api/digest/runs/not-a-day",
+                    "/api/digest/runs/..%2Fsecret.txt", "/api/digest/runs/2026-12-05"):
+            self.assertEqual(self.c.get(url).status_code, 404, url)
+
+    def test_off_without_digest_dir(self):
+        self.login()
+        with mock.patch.dict(os.environ, {"DIGEST_DIR": ""}):
+            self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": False})
+            self.assertEqual(self.c.get("/api/digest/runs").json(), {"enabled": False, "runs": []})
+
+    def test_a_rewritten_day_is_read_again(self):
+        self.login()
+        self.c.get("/api/digest/runs/2026-12-04")
+        day(self.root, "2026-12-04", body="<p>Second run</p>", charts={})
+        path = os.path.join(self.root, "2026-12-04", "digest.json")
+        os.utime(path, (os.path.getmtime(path) + 5,) * 2)
+        self.assertEqual(self.c.get("/api/digest/runs/2026-12-04").json()["nodes"], [{"tag": "p", "attrs": {}, "children": ["Second run"]}])
+
+
+if __name__ == "__main__":
+    unittest.main()
