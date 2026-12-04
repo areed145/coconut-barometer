@@ -1,6 +1,7 @@
 // The home digest's archive (#/digest, signed in): every morning's digest from the Lake rack, to read again
-// (web/digest.py). #/digest lists the days; #/digest/<YYYY-MM-DD> is one, with its charts interactive where there's
-// data for it (hover for values; the email's pictures link here with ?chart=<id>), and the picture otherwise.
+// (web/digest.py). A month calendar marks the days with a digest (and how many things each asked you to look at);
+// the chosen day reads beside it (#/digest/<YYYY-MM-DD>; #/digest is the newest), with its charts interactive where
+// there's data for it (hover for values; the email's pictures link here with ?chart=<id>), and the picture otherwise.
 // The digest comes as a tree of allowed tags from the server, never as HTML, and is drawn here with Preact.
 import uPlot from "../vendor/uPlot.esm.js";
 import { html, useState, useEffect, useRef, api, useThemeTick } from "./lib.js";
@@ -11,10 +12,6 @@ const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, 
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
 export function DigestPage({ date, chart }) {
-  return date ? html`<${Day} date=${date} chart=${chart} />` : html`<${Days} />`;
-}
-
-function Days() {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { api("/api/digest/runs").then(setList).catch((e) => setError(e.message)); }, []);
@@ -22,14 +19,47 @@ function Days() {
   if (!list) return html`<div class="boot">Loading…</div>`;
   if (!list.enabled) return html`<div class="empty">The digest archive isn't set up on this server.</div>`;
   if (!list.runs.length) return html`<div class="empty">No digests yet. The first arrives after the next morning's run.</div>`;
-  return html`<div class="digest-list">
-    ${list.runs.map((r) => html`<a key=${r.date} class="card digest-day" href=${`#/digest/${r.date}`}>
-      <div class="digest-day-head"><strong>${shortDate(r.date)}</strong>
-        ${r.attention.length ? html`<span class="digest-count">${r.attention.length} to look at</span>` : html`<span class="muted">nothing to look at</span>`}</div>
-      <p>${r.lede}</p>
-      ${r.attention.length > 0 && html`<ul class="digest-attn">${r.attention.slice(0, 3).map((a, i) => html`<li key=${i}>${a}</li>`)}</ul>`}
-    </a>`)}
+  const shown = date || list.runs[0].date;              // #/digest opens the newest
+  return html`<div class="digest-wrap">
+    <${Calendar} runs=${list.runs} selected=${shown} />
+    <div class="digest-main"><${Day} date=${shown} chart=${chart} /></div>
   </div>`;
+}
+
+// A month at a time: a day with a digest is a link, marked with how many things it asked you to look at.
+function Calendar({ runs, selected }) {
+  const byDay = Object.fromEntries(runs.map((r) => [r.date, r]));
+  const [month, setMonth] = useState(selected.slice(0, 7));
+  useEffect(() => { setMonth(selected.slice(0, 7)); }, [selected]);
+  const [y, m] = month.split("-").map(Number);
+  const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
+  const lead = (first.getDay() + 6) % 7;                // weeks start Monday
+  const pad = (n) => String(n).padStart(2, "0");
+  const shift = (k) => { const d = new Date(y, m - 1 + k, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
+  const months = new Set(runs.map((r) => r.date.slice(0, 7)));
+  const oldest = runs[runs.length - 1].date.slice(0, 7), newest = runs[0].date.slice(0, 7);
+  const today = new Date().toLocaleDateString("sv");
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => `${month}-${pad(i + 1)}`)];
+  return html`<aside class="card digest-cal">
+    <div class="digest-cal-head">
+      <button aria-label="Previous month" disabled=${month <= oldest} onClick=${() => shift(-1)}>‹</button>
+      <strong>${first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</strong>
+      <button aria-label="Next month" disabled=${month >= newest} onClick=${() => shift(1)}>›</button>
+    </div>
+    <div class="digest-cal-grid">
+      ${["M", "T", "W", "T", "F", "S", "S"].map((d, i) => html`<span key=${"h" + i} class="digest-cal-dow">${d}</span>`)}
+      ${cells.map((d, i) => {
+        if (!d) return html`<span key=${"b" + i}></span>`;
+        const r = byDay[d], n = +d.slice(8);
+        const cls = ["digest-cal-day", r ? "has" : "", d === selected ? "on" : "", d === today ? "today" : ""].join(" ");
+        return r ? html`<a key=${d} class=${cls} href=${`#/digest/${d}`} title=${r.lede}>
+            ${n}${r.attention.length ? html`<i class="digest-cal-flag">${r.attention.length}</i>` : html`<i class="digest-cal-dot"></i>`}</a>`
+          : html`<span key=${d} class=${cls}>${n}</span>`;
+      })}
+    </div>
+    <p class="digest-cal-key muted"><i class="digest-cal-dot"></i> a digest <i class="digest-cal-flag">2</i> things to look at</p>
+    ${!months.has(month) && html`<p class="muted digest-cal-key">No digests this month.</p>`}
+  </aside>`;
 }
 
 function Day({ date, chart }) {
@@ -42,9 +72,8 @@ function Day({ date, chart }) {
     return () => clearTimeout(t);
   }, [d, chart]);
   const nav = html`<nav class="digest-nav">
-    <a href="#/digest">← Every digest</a>
-    <span>${d?.older && html`<a href=${`#/digest/${d.older}`}>‹ ${shortDate(d.older)}</a>`}
-      ${d?.newer && html`<a href=${`#/digest/${d.newer}`}>${shortDate(d.newer)} ›</a>`}</span>
+    ${d?.older ? html`<a href=${`#/digest/${d.older}`}>‹ ${shortDate(d.older)}</a>` : html`<span></span>`}
+    ${d?.newer && html`<a href=${`#/digest/${d.newer}`}>${shortDate(d.newer)} ›</a>`}
   </nav>`;
   if (error) return html`${nav}<div class="empty">${error}</div>`;
   if (!d) return html`${nav}<div class="boot">Loading…</div>`;
