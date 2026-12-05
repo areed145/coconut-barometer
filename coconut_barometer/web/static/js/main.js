@@ -140,7 +140,8 @@ const WEATHER_TABS = [["live", "Live"], ["history", "History"], ["records", "Rec
 const PRIVATE_WEATHER_TABS = ["qc"];       // the stations' checks (#105), signed in only
 
 function Shell({ session, onLogin, onLogout }) {       // session null: a visitor, who sees the public pages
-  const navPlaces = usePlaces(!!session).filter((p) => p.nav);   // other apps with a tab of their own (NAV_PLACES)
+  // other apps with a tab of their own (NAV_PLACES), straight to their address; one named Grafana replaces the Grafana page's tab
+  const navPlaces = usePlaces(!!session).filter((p) => p.nav);
   const route = useRoute();
   const [pending, setPending] = useState(null);
   const [queued, setQueued] = useState(0);           // jobs on the background worker: running or waiting
@@ -241,7 +242,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
           role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a>
       <nav class="tabs" aria-label="Pages">
         ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}
-        ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && link("grafana", "Grafana")}${navPlaces.map((p) => html`<a key=${p.url} href=${p.url}>${p.name} ↗</a>`)}${session && digestOn && link("digest", "Digest")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
+        ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && link("grafana", "Grafana")}${navPlaces.map((p) => html`<a key=${p.url} href=${p.url}>${p.name}</a>`)}${session && digestOn && link("digest", "Digest")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
       </nav>
       <div class="account">
         <${AccountMenu} username=${session?.username} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />
