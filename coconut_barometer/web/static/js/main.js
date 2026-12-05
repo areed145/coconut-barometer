@@ -206,7 +206,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     : route[1] === "trips" ? html`<${AprsTrips} call=${route[2] && decodeURIComponent(route[2])} />` : html`<${Aprs} />`;
   else if (tab === "visitors") page = html`<${Visitors} />`;
   else if (tab === "grafana") page = html`<${GrafanaPage} uid=${route[1]} />`;
-  else if (tab === "digest") page = html`<${DigestPage} date=${route[1]} chart=${route.params.chart} />`;
+  else if (tab === "digest") page = html`<${DigestPage} date=${route[1]} chart=${route.params.chart} snap=${route.params.snap} />`;
   else if (tab === "music") page = MUSIC_MOVED[route[1]] ? null : route[1] === "stats" ? html`<${MusicStats} />`
     : route[1] === "artists" ? html`<${MusicArtists} params=${route.params} />` : html`<${MusicRecent} />`;
   else if (tab === "status") page = html`<${StatusPage} health=${health} />`;

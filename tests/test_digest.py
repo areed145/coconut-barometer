@@ -112,3 +112,28 @@ class DigestArchiveTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_camera_pictures(self):
+        """<div data-snaps> becomes a picture node with checked ids; the JPEGs are served signed in, nothing else."""
+        d = os.path.join(self.root, "2026-12-04")
+        os.makedirs(os.path.join(d, "snaps"))
+        jpg = b"\xff\xd8\xff" + b"0" * 32
+        for n in ("s1.jpg", "s1-full.jpg"):
+            open(os.path.join(d, "snaps", n), "wb").write(jpg)
+        rec = json.load(open(os.path.join(d, "digest.json")))
+        rec["body"] = '<p>A van.</p><div data-snaps="s1 ../x s2 bad"></div>'
+        rec["snaps"] = {"s1": {"label": "Front Yard · 11:31 am · vehicle", "kind": "vehicle", "time": "t",
+                               "thumb": "snaps/s1.jpg", "full": "snaps/s1-full.jpg"}, "../x": {"label": "no"}}
+        json.dump(rec, open(os.path.join(d, "digest.json"), "w"))
+        digest._cache.clear()
+        self.assertEqual(self.c.get("/api/digest/runs/2026-12-04/snaps/s1.jpg").status_code, 401)
+        self.login()
+        r = self.c.get("/api/digest/runs/2026-12-04").json()
+        self.assertIn({"snaps": ["s1", "s2"]}, r["nodes"])                  # the page draws only ids it has
+        self.assertEqual(list(r["snaps"]), ["s1"])
+        self.assertEqual(r["snaps"]["s1"]["full"], "/api/digest/runs/2026-12-04/snaps/s1-full.jpg")
+        got = self.c.get("/api/digest/runs/2026-12-04/snaps/s1.jpg")
+        self.assertEqual((got.status_code, got.headers["content-type"], got.content), (200, "image/jpeg", jpg))
+        for url in ("/api/digest/runs/2026-12-04/snaps/s2.jpg", "/api/digest/runs/2026-12-04/snaps/s1.png",
+                    "/api/digest/runs/2026-12-04/snaps/..%2Fdigest.json", "/api/digest/runs/2026-12-04/snaps/x1.jpg"):
+            self.assertEqual(self.c.get(url).status_code, 404, url)

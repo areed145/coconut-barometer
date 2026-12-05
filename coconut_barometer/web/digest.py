@@ -8,7 +8,8 @@ serves them to the Digest page; without it the page says it isn't set up and the
 The fragment was written by a model, so it never reaches the page as HTML: it's parsed here into a tree of allowed
 tags (headings, paragraphs, lists, tables, links, emphasis), each with only the attributes it may have; everything
 else is dropped, keeping its text. The page draws that tree with Preact. A <div data-chart="id"> becomes a chart
-node: the interactive chart where there's data for one, else the picture.
+node: the interactive chart where there's data for one, else the picture. A <div data-snaps="s1 s4"> becomes a row
+of the cameras' pictures the digest placed (snaps/<id>.jpg and <id>-full.jpg beside digest.json).
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ router = APIRouter(include_in_schema=False)
 
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CHART_ID = re.compile(r"^[A-Za-z0-9_]{1,40}$")
+SNAP_ID = re.compile(r"^s\d{1,3}$")
+SNAP_FILE = re.compile(r"^(s\d{1,3})(-full)?\.jpg$")
 TAGS = {"h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "b", "em", "i", "small", "code", "br", "a", "div", "span",
         "table", "thead", "tbody", "tr", "th", "td"}
 VOID = {"br"}
@@ -45,7 +48,7 @@ def _safe_href(href: str) -> str | None:
 
 
 class _Tree(HTMLParser):
-    """HTML fragment -> nodes: a string, or {"tag", "attrs", "children"}, or {"chart": id}."""
+    """HTML fragment -> nodes: a string, or {"tag", "attrs", "children"}, or {"chart": id}, or {"snaps": [ids]}."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -59,6 +62,11 @@ class _Tree(HTMLParser):
             self.skip += 1
             return
         if self.skip:
+            return
+        if tag == "div" and a.get("data-snaps"):
+            ids = [i for i in a["data-snaps"].split() if SNAP_ID.match(i)][:8]
+            if ids:
+                self.stack[-1]["children"].append({"snaps": ids})
             return
         if tag == "div" and a.get("data-chart"):
             if CHART_ID.match(a["data-chart"]):
@@ -164,8 +172,13 @@ def run(day: str, sess=Depends(session)):
         if CHART_ID.match(cid):
             charts[cid] = {"title": c.get("title", ""), "data": c.get("data"),
                            "png": f"/api/digest/runs/{day}/charts/{cid}.png"}
+    snaps = {}
+    for sid, s in (rec.get("snaps") or {}).items():
+        if SNAP_ID.match(sid):
+            snaps[sid] = {"label": str(s.get("label", "")), "kind": str(s.get("kind", "")), "time": str(s.get("time", "")),
+                          "thumb": f"/api/digest/runs/{day}/snaps/{sid}.jpg", "full": f"/api/digest/runs/{day}/snaps/{sid}-full.jpg"}
     return {"date": day, "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
-            "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts,
+            "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts, "snaps": snaps,
             "newer": days[i - 1] if i > 0 else None, "older": days[i + 1] if 0 <= i < len(days) - 1 else None}
 
 
@@ -179,3 +192,14 @@ def chart_png(day: str, name: str, sess=Depends(session)):
         raise HTTPException(404, "not found")
     # An archived day's picture never changes once written (a rerun the same day rewrites it: an hour is short enough)
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@router.get("/api/digest/runs/{day}/snaps/{name}")
+def snap_jpg(day: str, name: str, sess=Depends(session)):
+    """A camera picture the digest placed (signed in only, like the rest of the archive)."""
+    if not base() or not DATE.match(day) or not SNAP_FILE.match(name):
+        raise HTTPException(404, "not found")
+    path = os.path.join(base(), day, "snaps", name)
+    if not os.path.isfile(path):
+        raise HTTPException(404, "not found")
+    return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
