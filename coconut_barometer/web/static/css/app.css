@@ -1082,6 +1082,10 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .digest-chart { margin: var(--s3) 0 var(--s4); scroll-margin-top: calc(var(--header-h) + var(--s4)); }
 .digest-chart figcaption { font-weight: 600; font-size: var(--text-sm); margin-bottom: var(--s1); }
 .digest-chart img { width: 100%; height: auto; display: block; border-radius: var(--r-sm); background: #fff; }
+.digest-snaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--s2); margin: var(--s2) 0 var(--s4); }
+.digest-snaps figure { margin: 0; scroll-margin-top: calc(var(--header-h) + var(--s4)); }
+.digest-snaps img { width: 100%; height: auto; display: block; border-radius: var(--r-sm); background: var(--surface-2, #22252b); }
+.digest-snaps figcaption { font-size: var(--text-sm); color: var(--muted); margin-top: var(--s1); }
 .digest-plot { width: 100%; }
 .digest-plot .u-legend { font-size: var(--text-xs); }
 @media (max-width: 600px) { .digest { padding: var(--s4) var(--s3) var(--s5); border-radius: 0; border-left: 0; border-right: 0; } }

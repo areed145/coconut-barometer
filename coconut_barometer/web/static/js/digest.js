@@ -2,7 +2,8 @@
 // (web/digest.py). A month calendar marks the days with a digest (and how many things each asked you to look at);
 // the chosen day reads beside it (#/digest/<YYYY-MM-DD>; #/digest is the newest), with its charts interactive where
 // there's data for it (hover for values; the email's pictures link here with ?chart=<id>; digest_charts.js draws the
-// ones without a time axis), and the picture only for an older digest saved before those had data.
+// ones without a time axis), and the picture only for an older digest saved before those had data. The cameras'
+// pictures the digest placed show as a grid (#/digest/<day>?snap=<id> from the email scrolls to one).
 // The digest comes as a tree of allowed tags from the server, never as HTML, and is drawn here with Preact.
 import uPlot from "../vendor/uPlot.esm.js";
 import { html, useState, useEffect, useRef, api, useThemeTick } from "./lib.js";
@@ -13,7 +14,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const longDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 const shortDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 
-export function DigestPage({ date, chart }) {
+export function DigestPage({ date, chart, snap }) {
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { api("/api/digest/runs").then(setList).catch((e) => setError(e.message)); }, []);
@@ -24,7 +25,7 @@ export function DigestPage({ date, chart }) {
   const shown = date || list.runs[0].date;              // #/digest opens the newest
   return html`<div class="digest-wrap">
     <${Calendar} runs=${list.runs} selected=${shown} />
-    <div class="digest-main"><${Day} date=${shown} chart=${chart} /></div>
+    <div class="digest-main"><${Day} date=${shown} chart=${chart} snap=${snap} /></div>
   </div>`;
 }
 
@@ -64,15 +65,16 @@ function Calendar({ runs, selected }) {
   </aside>`;
 }
 
-function Day({ date, chart }) {
+function Day({ date, chart, snap }) {
   const [d, setD] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { setD(null); setError(null); api(`/api/digest/runs/${date}`).then(setD).catch((e) => setError(e.status === 404 ? "No digest that day." : e.message)); }, [date]);
-  useEffect(() => {                                   // opened from a chart in the email: go to it
-    if (!d || !chart) return;
-    const t = setTimeout(() => document.getElementById(`chart-${chart}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+  useEffect(() => {                                   // opened from a chart or picture in the email: go to it
+    if (!d || !(chart || snap)) return;
+    const id = chart ? `chart-${chart}` : `snap-${snap}`;
+    const t = setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "center" }), 150);
     return () => clearTimeout(t);
-  }, [d, chart]);
+  }, [d, chart, snap]);
   const nav = html`<nav class="digest-nav">
     ${d?.older ? html`<a href=${`#/digest/${d.older}`}>‹ ${shortDate(d.older)}</a>` : html`<span></span>`}
     ${d?.newer && html`<a href=${`#/digest/${d.newer}`}>${shortDate(d.newer)} ›</a>`}
@@ -81,19 +83,28 @@ function Day({ date, chart }) {
   if (!d) return html`${nav}<div class="boot">Loading…</div>`;
   return html`${nav}<article class="digest">
     <p class="muted digest-when">${longDate(d.date)}${d.window ? ` · ${d.window}` : ""}</p>
-    ${d.nodes.map((n, i) => html`<${Node} key=${i} n=${n} charts=${d.charts} />`)}
+    ${d.nodes.map((n, i) => html`<${Node} key=${i} n=${n} charts=${d.charts} snaps=${d.snaps || {}} />`)}
   </article>`;
 }
 
 // One node of the digest: text, a chart, or an allowed tag with its allowed attributes (web/digest.py).
-function Node({ n, charts }) {
+function Node({ n, charts, snaps }) {
   if (typeof n === "string") return n;
   if (n.chart) return charts[n.chart] ? html`<${DigestChart} id=${n.chart} c=${charts[n.chart]} />` : null;
-  const kids = (n.children || []).map((k, i) => html`<${Node} key=${i} n=${k} charts=${charts} />`);
+  if (n.snaps) return html`<${DigestSnaps} ids=${n.snaps.filter((i) => snaps[i])} snaps=${snaps} />`;
+  const kids = (n.children || []).map((k, i) => html`<${Node} key=${i} n=${k} charts=${charts} snaps=${snaps} />`);
   const a = n.attrs || {};
   const external = n.tag === "a" && /^https?:/i.test(a.href || "") && !a.href.startsWith(location.origin + "/#");
   return html`<${n.tag} class=${a.class} href=${a.href} target=${external ? "_blank" : undefined}
     rel=${external ? "noopener" : undefined}>${kids}<//>`;
+}
+
+// The cameras' pictures beside the paragraph about them: tap for the full size.
+function DigestSnaps({ ids, snaps }) {
+  if (!ids.length) return null;
+  return html`<div class="digest-snaps">${ids.map((i) => html`<figure key=${i} id=${`snap-${i}`}>
+    <a href=${snaps[i].full} target="_blank" rel="noopener"><img src=${snaps[i].thumb} alt=${snaps[i].label} loading="lazy" /></a>
+    <figcaption>${snaps[i].label}</figcaption></figure>`)}</div>`;
 }
 
 function DigestChart({ id, c }) {
