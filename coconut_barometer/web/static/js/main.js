@@ -51,11 +51,13 @@ const Setup = lazy(() => import("./setup.js"), "Setup");
 // session check at start-up signs you in.
 function Login({ onLogin, note }) {
   const [methods, setMethods] = useState(null);
-  useEffect(() => { api("/api/auth/methods").then(setMethods).catch(() => setMethods({ access: false, password: true })); }, []);
-  if (!methods) return html`<div class="boot">Loading…</div>`;
   const asked = location.hash.startsWith("#/login") ? new URLSearchParams(location.hash.split("?")[1] || "").get("next") : location.hash;
   const next = asked || "#/";                          // back to the page that asked, after Access
   const viaAccess = `/auth/access?next=${encodeURIComponent(next.startsWith("#/") ? next : "#/")}`;
+  const only = !!methods && methods.access && !methods.password;   // nothing to choose: straight to Cloudflare's login
+  useEffect(() => { api("/api/auth/methods").then(setMethods).catch(() => setMethods({ access: false, password: true })); }, []);
+  useEffect(() => { if (only) location.assign(viaAccess); }, [only, viaAccess]);
+  if (!methods || only) return html`<div class="boot">${only ? "Signing in…" : "Loading…"}</div>`;
   return html`<div class="login">
     <img class="logo hero" src="/static/img/logo-320.png" width="200" height="195" alt="" />
     <h1 class="site-name">Coconut Barometer</h1>
