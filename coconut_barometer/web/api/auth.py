@@ -1,7 +1,7 @@
 """Login and logout. With the first-run setup page, the only routes that work without a session.
 
 Three ways in (web/access.py): the password form; Cloudflare Access (/auth/access, which Access guards, starts a
-session from its signed token); and the home network, where GET /api/auth/session starts one by itself."""
+session from its signed token); and the home network, which needs no sign-in (deps.session finds its session)."""
 from __future__ import annotations
 
 import time
@@ -60,9 +60,8 @@ def current(request: Request, response: Response, db=Depends(store), rt=Depends(
     """The session, or 401. From the home network (access.from_home) a missing session is started instead."""
     token = request.cookies.get(COOKIE)
     sess = db.session(token_hash(token)) if token else None
-    if not sess and access.from_home(request) and (user := access.site_user(db)):
-        out = start_session(rt, db, request, response, user)
-        return {**out, "expires_at": int(time.time()) + rt.cfg["web"]["session_days"] * 86400, "home": True}
+    if not sess and access.from_home(request) and (sess := access.home_session(db, rt)):
+        return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"], "home": True}
     if not sess:
         raise HTTPException(401, "not logged in")
     mark_owner(response, rt)            # also devices signed in before visitors were counted
@@ -103,6 +102,7 @@ def access_login(request: Request, next: str = "", db=Depends(store), rt=Depends
 
 @router.post("/logout")
 def logout(request: Request, response: Response, sess=Depends(session), db=Depends(store), rt=Depends(runtime)):
-    db.delete_session(token_hash(request.cookies[COOKIE]))
+    if request.cookies.get(COOKIE):           # the home network's session has no cookie: there's nothing to end
+        db.delete_session(token_hash(request.cookies[COOKIE]))
     response.delete_cookie(COOKIE, path="/", secure=rt.cfg["web"]["secure_cookies"], httponly=True, samesite="strict")
     return {"ok": True}

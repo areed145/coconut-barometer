@@ -125,11 +125,13 @@ class AppTest(Base):
     def test_home_network_signs_in_without_a_password(self):
         with mock.patch.object(access, "from_home", return_value=True):
             s = self.c.get("/api/auth/session")
-        self.assertEqual((s.status_code, s.json()["username"], s.json()["home"]), (200, "owner", True))
-        csrf = s.json()["csrf"]
-        self.assertEqual(self.c.get("/api/auth/session").json()["csrf"], csrf)              # a real session now
-        self.assertEqual(self.c.post("/api/auth/logout", headers={"X-CSRF-Token": csrf}).status_code, 200)
-
+            self.assertEqual((s.status_code, s.json()["username"], s.json()["home"]), (200, "owner", True))
+            self.assertNotIn("set-cookie", s.headers)                                    # works over plain http too
+            csrf = s.json()["csrf"]
+            self.assertEqual(self.c.get("/api/auth/session").json()["csrf"], csrf)      # the same session each time
+            self.assertEqual(self.c.post("/api/auth/logout").status_code, 403)          # still needs the CSRF token
+            self.assertEqual(self.c.post("/api/auth/logout", headers={"X-CSRF-Token": csrf}).status_code, 200)
+        self.assertEqual(self.c.get("/api/auth/session").status_code, 401)              # not from home: signed out
 
 if __name__ == "__main__":
     unittest.main()

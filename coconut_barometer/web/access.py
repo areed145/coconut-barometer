@@ -17,9 +17,11 @@ then the rightmost address, the one Cloudflare saw.
 from __future__ import annotations
 
 import base64
+import hashlib
 import ipaddress
 import json
 import os
+import secrets
 import threading
 import time
 
@@ -159,3 +161,22 @@ def site_user(db) -> str | None:
     if want:
         return want if want in names else None
     return names[0] if len(names) == 1 else None
+
+
+# The home network's session: one per process, found by a random token that's never sent anywhere (so no cookie can
+# name it), for the browsers on the LAN that reach the site over plain http, where a Secure cookie isn't kept.
+_HOME_TOKEN_HASH = hashlib.sha256(secrets.token_urlsafe(32).encode()).hexdigest()
+
+
+def home_session(db, rt) -> dict | None:
+    """The session for requests from the home network: started the first time, kept for the site's session length."""
+    user = site_user(db)
+    if not user:
+        return None
+    sess = db.session(_HOME_TOKEN_HASH)
+    if not sess or sess["username"] != user:
+        days = rt.cfg["web"]["session_days"]
+        db.create_session(_HOME_TOKEN_HASH, user, secrets.token_urlsafe(32), int(time.time()) + days * 86400,
+                          "home network", "")
+        sess = db.session(_HOME_TOKEN_HASH)
+    return sess
