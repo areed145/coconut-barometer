@@ -20,7 +20,7 @@ self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim().then((
 self.addEventListener("fetch", (e) => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
-  if (url.pathname === "/grafana" || url.pathname.startsWith("/grafana/")) return;   // Grafana's own pages, through the proxy
+  if (url.pathname === "/grafana" || url.pathname.startsWith("/grafana/")) return;   // old Grafana links: the server sends them on to Grafana's own address
   if (req.mode === "navigate") return e.respondWith(page(req, e));
   if (url.pathname.startsWith("/static/v/")) return e.respondWith(forGood(req));
   if (url.pathname.startsWith("/static/")) return e.respondWith(keptThenFresh(req, e));

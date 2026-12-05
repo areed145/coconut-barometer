@@ -154,14 +154,14 @@ function VisitorsCard() {
       ${d.city && html`<div class="glance-row"><span class="muted">Most from ${d.city}</span></div>`}`}<//>`;
 }
 
-// Grafana's dashboards for both houses (signed in only): opens the Grafana page (grafana.js), inside the site.
-// Hidden unless the server has GRAFANA_URL.
+// Grafana's dashboards for both houses (signed in only): opens Grafana at its own address (GRAFANA_PUBLIC_URL,
+// behind Cloudflare Access). Hidden unless the server links it.
 function GrafanaCard() {
   const d = useGlance("/api/grafana/glance", 300000);
   if (!d?.enabled) return null;
-  return html`<${Section} href="#/grafana" title="Grafana" line="Home, weather, network and homelab dashboards">
+  return html`<${Section} href=${d.url} title="Grafana ↗" line="Home, weather, network and homelab dashboards">
     ${d.up ? html`<div class="glance-row"><b>${num(d.dashboards)}</b><span>dashboards</span></div>`
-      : html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>`}<//>`;
+      : d.up === false ? html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>` : null}<//>`;
 }
 
 // fuzer (signed in only): its logo, linking to it. It has its own sign-in, so this is just the way there.
