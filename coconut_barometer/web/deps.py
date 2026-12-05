@@ -9,6 +9,7 @@ from fastapi import Depends, HTTPException, Query, Request
 from .. import periods as P
 
 from ..store import Store
+from . import access
 from .runtime import Runtime
 from .security import COOKIE, CSRF_HEADER, SAFE_METHODS, same, token_hash
 
@@ -32,6 +33,8 @@ def session(request: Request, db: Store = Depends(store)) -> dict:
     """The logged-in session, or 401. Non-GET requests also need the CSRF token (403)."""
     token = request.cookies.get(COOKIE)
     sess = db.session(token_hash(token)) if token else None
+    if not sess and access.from_home(request):                 # the home network: no sign-in (web/access.py)
+        sess = access.home_session(db, request.app.state.runtime)
     if not sess:
         raise HTTPException(401, "not logged in")
     if int(time.time()) - (sess["last_seen"] or 0) > 300:    # "last active", without a write per request
@@ -45,7 +48,10 @@ def viewer(request: Request, db: Store = Depends(store)) -> dict | None:
     """The logged-in session, or None for a visitor: for the public pages (Photos, Weather, APRS),
     which show visitors less (no private photos). Only for reads, so there's no CSRF check."""
     token = request.cookies.get(COOKIE)
-    return db.session(token_hash(token)) if token else None
+    sess = db.session(token_hash(token)) if token else None
+    if not sess and access.from_home(request):
+        sess = access.home_session(db, request.app.state.runtime)
+    return sess
 
 
 def client_ip(request: Request) -> str:
