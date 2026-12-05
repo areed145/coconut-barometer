@@ -97,6 +97,8 @@ function PasswordLogin({ onLogin }) {
 
 function AccountMenu({ username, onLogout, onSettings }) {     // username null: a visitor
   const [open, setOpen] = useState(false);
+  const [places, setPlaces] = useState([]);                // the owner's other apps (PLACES on the server)
+  useEffect(() => { if (username) api("/api/auth/places").then(setPlaces).catch(() => {}); }, [username]);
   useEffect(() => {
     if (!open) return;
     const close = (e) => { if (!e.target.closest?.(".menu")) setOpen(false); };
@@ -111,6 +113,7 @@ function AccountMenu({ username, onLogout, onSettings }) {     // username null:
       <div class="who muted">${username}</div>
       <a role="menuitem" href="#/alerts" onClick=${() => setOpen(false)}>Alerts</a>
       <a role="menuitem" href="#/settings" onClick=${() => setOpen(false)}>Settings</a>
+      ${places.length > 0 && html`<hr />${places.map((p) => html`<a key=${p.url} role="menuitem" href=${p.url}>${p.name} ↗</a>`)}<hr />`}
       <button class="link" role="menuitem" onClick=${onLogout}>Sign out</button>
     </div>` : html`<div class="menu-pop" role="menu">
       <a role="menuitem" href=${"#/login?next=" + encodeURIComponent(location.hash || "#/")}
