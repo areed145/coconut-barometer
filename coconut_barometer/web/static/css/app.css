@@ -1085,3 +1085,19 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .digest-plot .u-legend { font-size: var(--text-xs); }
 @media (max-width: 600px) { .digest { padding: var(--s4) var(--s3) var(--s5); border-radius: 0; border-left: 0; border-right: 0; } }
 .digest-upper .u-legend .u-series:first-child { display: none; }
+/* digest_charts.js: the charts without a time axis, drawn to match the uPlot ones */
+.dchart { position: relative; width: 100%; }
+.dchart svg { display: block; overflow: visible; font: var(--text-2xs) var(--font); }
+.dchart-axis text, .dchart-label, .dchart-note { fill: var(--muted); }
+.dchart-label { fill: var(--fg); }
+.dchart-grid { stroke: var(--line); stroke-width: 1; }
+.dchart-base { stroke: var(--muted); stroke-width: 1; opacity: .5; }
+.dchart-split { stroke: var(--fg); stroke-width: 1.5; }
+.dchart-empty { stroke: var(--line); stroke-width: 1; }
+.dchart-hit:hover { stroke: var(--fg) !important; stroke-width: 1.5; }
+.dchart-legend { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s3); justify-content: center; margin-top: var(--s2); font-size: var(--text-xs); color: var(--muted); }
+.dchart-key { display: inline-flex; align-items: center; gap: 6px; }
+.dchart-key i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.dchart-ramp { width: 120px; height: 10px; border-radius: var(--r-pill); }
+.dchart-tip { position: absolute; pointer-events: none; z-index: 2; max-width: 240px; padding: var(--s1) var(--s2); border-radius: var(--r-sm);
+  background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); font-size: var(--text-xs); color: var(--fg); white-space: normal; }

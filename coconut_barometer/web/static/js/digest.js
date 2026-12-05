@@ -1,10 +1,12 @@
 // The home digest's archive (#/digest, signed in): every morning's digest from the Lake rack, to read again
 // (web/digest.py). A month calendar marks the days with a digest (and how many things each asked you to look at);
 // the chosen day reads beside it (#/digest/<YYYY-MM-DD>; #/digest is the newest), with its charts interactive where
-// there's data for it (hover for values; the email's pictures link here with ?chart=<id>), and the picture otherwise.
+// there's data for it (hover for values; the email's pictures link here with ?chart=<id>; digest_charts.js draws the
+// ones without a time axis), and the picture only for an older digest saved before those had data.
 // The digest comes as a tree of allowed tags from the server, never as HTML, and is drawn here with Preact.
 import uPlot from "../vendor/uPlot.esm.js";
 import { html, useState, useEffect, useRef, api, useThemeTick } from "./lib.js";
+import { DigestSvgChart, SVG_KINDS } from "./digest_charts.js";
 
 const TZ = "America/Chicago";                       // the house's time, wherever this is read
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -96,7 +98,8 @@ function Node({ n, charts }) {
 
 function DigestChart({ id, c }) {
   return html`<figure class="digest-chart" id=${`chart-${id}`}>
-    ${c.data ? html`<figcaption>${c.title}</figcaption><${Interactive} spec=${c.data} />`
+    ${c.data ? html`<figcaption>${c.title}</figcaption>${SVG_KINDS.includes(c.data.x)
+        ? html`<${DigestSvgChart} spec=${c.data} />` : html`<${Interactive} spec=${c.data} />`}`
       : html`<a href=${c.png} target="_blank" rel="noopener"><img src=${c.png} alt=${c.title} loading="lazy" /></a>`}
   </figure>`;
 }
