@@ -664,20 +664,22 @@ def apply_platform(raw: dict, environ=os.environ) -> dict:
         web["host"] = "0.0.0.0"
         web["trusted_proxies"] = ["*"]
         web["secure_cookies"] = True
+    if environ.get("TRUSTED_PROXIES", "").strip():     # e.g. the tunnel's Docker network: X-Forwarded-For from it only
+        web["trusted_proxies"] = [p.strip() for p in environ["TRUSTED_PROXIES"].split(",") if p.strip()]
     if not web:
         raw.pop("web")
     return raw
 
 
 PLATFORM_ENV = {"web.port": "PORT", "web.allowed_hosts": "ALLOWED_HOSTS / RENDER_EXTERNAL_HOSTNAME",
-                "web.host": "RENDER", "web.trusted_proxies": "RENDER", "web.secure_cookies": "RENDER"}
+                "web.host": "RENDER", "web.trusted_proxies": "TRUSTED_PROXIES / RENDER", "web.secure_cookies": "RENDER"}
 
 
 def platform_paths(environ=os.environ) -> dict[str, str]:
     """Settings the platform's environment is setting right now (for the admin page)."""
     on = {"web.port": environ.get("PORT", "").isdigit(),
           "web.allowed_hosts": bool(environ.get("ALLOWED_HOSTS") or environ.get("RENDER_EXTERNAL_HOSTNAME")),
-          "web.host": bool(environ.get("RENDER")), "web.trusted_proxies": bool(environ.get("RENDER")),
+          "web.host": bool(environ.get("RENDER")), "web.trusted_proxies": bool(environ.get("RENDER") or environ.get("TRUSTED_PROXIES", "").strip()),
           "web.secure_cookies": bool(environ.get("RENDER"))}
     return {p: PLATFORM_ENV[p] for p, yes in on.items() if yes}
 

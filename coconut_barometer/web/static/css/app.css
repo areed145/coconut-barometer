@@ -351,6 +351,9 @@ nav.tabs .health-dot, .homelinks .health-dot { margin-left: var(--s2); vertical-
 .login .site-name { text-transform: lowercase; margin: 0 0 var(--s4); text-align: center; font-size: var(--text-xl); }
 .login input { width: 100%; }
 .login button { width: 100%; margin-top: var(--s4); }
+.login a.button { display: flex; align-items: center; justify-content: center; min-height: var(--control-h); margin-top: var(--s4);
+  border-radius: var(--r-sm); background: var(--accent); color: var(--accent-fg); font-weight: 600; text-decoration: none; }
+.login a.button + .muted { text-align: center; font-size: var(--text-sm); }
 .setup { max-width: 820px; margin: 6vh auto; padding: 0 var(--gutter); }
 .setup h1 { font-size: var(--text-xl); margin: 0 0 var(--s2); text-align: center; }
 .setup > input { width: 100%; max-width: 260px; font-family: var(--mono); letter-spacing: .05em; }
@@ -1034,14 +1037,10 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .soundtrack figcaption { padding: 4px 6px; font-size: var(--text-xs); color: #fff; text-shadow: 0 1px 2px #000; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .poster canvas { display: block; max-width: min(100%, 420px); height: auto; border-radius: var(--r-sm); margin-bottom: var(--s2); }
 
-/* Grafana inside the site (grafana.js): a picker row, then the dashboard filling the rest of the screen. */
-.grafana-page { display: flex; flex-direction: column; gap: var(--s3); }
-.grafana-bar { display: flex; align-items: center; gap: var(--s4); flex-wrap: wrap; }
-.grafana-bar select { min-height: var(--control-h); max-width: 100%; }
-/* No border or box: grafana.js sizes the frame to the dashboard, so it scrolls with the page. The height here is only
-   until it does (or if it can't), so the page doesn't jump from nothing. */
-.grafana-frame { display: block; width: 100%; height: calc(100dvh - var(--header-h) - 120px - var(--safe-b)); min-height: 420px;
-  border: 0; background: transparent; }
+/* Grafana (grafana.js): a link to Grafana, then its dashboards by folder, each a link. */
+.grafana-page { max-width: 820px; }
+.grafana-folder h3 { margin: var(--s4) 0 var(--s1); }
+.grafana-folder ul { margin: 0; padding-left: var(--s5); columns: 2 240px; }
 
 /* The home digest's archive (#/digest, js/digest.js): a day reads like the email, its charts interactive */
 .digest-wrap { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: var(--s4); align-items: start; max-width: 1120px; margin: 0 auto; }

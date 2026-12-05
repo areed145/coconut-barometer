@@ -1,16 +1,22 @@
-"""Login and logout. With the first-run setup page, the only routes that work without a session."""
+"""Login and logout. With the first-run setup page, the only routes that work without a session.
+
+Three ways in (web/access.py): the password form; Cloudflare Access (/auth/access, which Access guards, starts a
+session from its signed token); and the home network, where GET /api/auth/session starts one by itself."""
 from __future__ import annotations
 
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
+from .. import access
 from ..deps import client_ip, runtime, session, store
 from ..security import COOKIE, new_token, token_hash, verify_password
 from .visitors import mark_owner
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
+access_router = APIRouter(include_in_schema=False)
 
 
 class Login(BaseModel):
@@ -20,6 +26,8 @@ class Login(BaseModel):
 
 @router.post("/login")
 def login(body: Login, request: Request, response: Response, db=Depends(store), rt=Depends(runtime)):
+    if not access.password_login():
+        raise HTTPException(403, "password sign-in is off: sign in through Cloudflare Access")
     ip = client_ip(request)
     keys = (f"ip:{ip}", f"user:{body.username.lower()}")
     throttle = rt.login_throttle
@@ -48,9 +56,49 @@ def start_session(rt, db, request: Request, response: Response, username: str) -
 
 
 @router.get("/session")
-def current(response: Response, sess=Depends(session), rt=Depends(runtime)):
+def current(request: Request, response: Response, db=Depends(store), rt=Depends(runtime)):
+    """The session, or 401. From the home network (access.from_home) a missing session is started instead."""
+    token = request.cookies.get(COOKIE)
+    sess = db.session(token_hash(token)) if token else None
+    if not sess and access.from_home(request) and (user := access.site_user(db)):
+        out = start_session(rt, db, request, response, user)
+        return {**out, "expires_at": int(time.time()) + rt.cfg["web"]["session_days"] * 86400, "home": True}
+    if not sess:
+        raise HTTPException(401, "not logged in")
     mark_owner(response, rt)            # also devices signed in before visitors were counted
     return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"]}
+
+
+@router.get("/methods")
+def methods():
+    """Which ways to sign in the login page offers."""
+    return {"access": access.enabled(), "password": access.password_login()}
+
+
+def _page(status: int, text: str) -> HTMLResponse:
+    return HTMLResponse(f'<!doctype html><meta charset="utf-8"><title>Sign in</title><p>{text}</p><p><a href="/">Back to the site</a></p>',
+                        status_code=status)
+
+
+@access_router.get("/auth/access")
+def access_login(request: Request, next: str = "", db=Depends(store), rt=Depends(runtime)):
+    """Where Cloudflare Access sends you after its login (it guards this path): a session from its token, then back."""
+    if not access.enabled():
+        return _page(404, "Cloudflare Access isn't set up on this server.")
+    token = access.token_from(request)
+    if not token:
+        return _page(403, "This page is reached through Cloudflare Access, which didn't send a token.")
+    try:
+        access.verify(token)
+    except access.AccessError as e:
+        return _page(403, f"Cloudflare Access's token wasn't accepted ({e}).")
+    user = access.site_user(db)
+    if not user:
+        return _page(409, "This site has no single user to sign in as: set SITE_USER.")
+    target = "/" + next if next.startswith("#/") else "/#/"            # only back into this site
+    response = RedirectResponse(target, status_code=303)
+    start_session(rt, db, request, response, user)
+    return response
 
 
 @router.post("/logout")

@@ -46,7 +46,27 @@ const AprsTrips = lazy(() => import("./aprs_trips.js"), "AprsTrips");
 const Admin = lazy(() => import("./admin.js"), "Admin");
 const Setup = lazy(() => import("./setup.js"), "Setup");
 
+// Signing in: through Cloudflare Access (/auth/access, which Access guards; web/access.py) where the server has it,
+// and the password form unless Access has replaced it. From the home network there's no sign-in at all: the
+// session check at start-up signs you in.
 function Login({ onLogin, note }) {
+  const [methods, setMethods] = useState(null);
+  useEffect(() => { api("/api/auth/methods").then(setMethods).catch(() => setMethods({ access: false, password: true })); }, []);
+  if (!methods) return html`<div class="boot">Loading…</div>`;
+  const asked = location.hash.startsWith("#/login") ? new URLSearchParams(location.hash.split("?")[1] || "").get("next") : location.hash;
+  const next = asked || "#/";                          // back to the page that asked, after Access
+  const viaAccess = `/auth/access?next=${encodeURIComponent(next.startsWith("#/") ? next : "#/")}`;
+  return html`<div class="login">
+    <img class="logo hero" src="/static/img/logo-320.png" width="200" height="195" alt="" />
+    <h1 class="site-name">Coconut Barometer</h1>
+    ${note && html`<p class="muted">${note}</p>`}
+    ${methods.access && html`<a class="button primary" href=${viaAccess}>Sign in</a>
+      <p class="muted">With a one-time code by email, through Cloudflare Access.</p>`}
+    ${methods.password && html`<${PasswordLogin} onLogin=${onLogin} />`}
+  </div>`;
+}
+
+function PasswordLogin({ onLogin }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -64,10 +84,7 @@ function Login({ onLogin, note }) {
     }
     setBusy(false);
   };
-  return html`<form class="login" onSubmit=${submit}>
-    <img class="logo hero" src="/static/img/logo-320.png" width="200" height="195" alt="" />
-    <h1 class="site-name">Coconut Barometer</h1>
-    ${note && html`<p class="muted">${note}</p>`}
+  return html`<form class="login-form" onSubmit=${submit}>
     <label for="u">Username</label>
     <input id="u" autocomplete="username" value=${username} onInput=${(e) => setUsername(e.target.value)} required />
     <label for="p">Password</label>

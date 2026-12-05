@@ -102,13 +102,7 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
     @app.middleware("http")
     async def add_headers(request: Request, call_next):
         response = await call_next(request)
-        proxied = request.url.path == "/grafana" or request.url.path.startswith("/grafana/")
         for k, v in headers.items():
-            if proxied and k == "Content-Security-Policy":       # Grafana's pages need their own inline scripts
-                continue
-            if proxied and k == "X-Frame-Options":                # shown in a frame on this site's Grafana page, nowhere else
-                response.headers["X-Frame-Options"] = "SAMEORIGIN"
-                continue
             response.headers.setdefault(k, v)
         if request.url.path.startswith("/api/"):
             # Data isn't cached, except a picture that says how (Home's radar, once per frame: weather/snapshot.py).
@@ -137,7 +131,8 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
 
     for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, push, admin, visitors, music):
         app.include_router(module.router)
-    app.include_router(grafana.router)     # /grafana/ behind the site's login, when GRAFANA_URL is set
+    app.include_router(auth.access_router)  # /auth/access: a session from Cloudflare Access's token (web/access.py)
+    app.include_router(grafana.router)     # the Grafana Home card and page (links out to Grafana), /grafana/ redirects
     app.include_router(fuzer.router)       # the fuzer Home card, when FUZER_URL is set
     app.include_router(digest.router)      # the home digest's archive (Digest page), when DIGEST_DIR is set
 
