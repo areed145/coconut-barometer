@@ -37,11 +37,12 @@
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: light dark;
 }
-/* Dark: the device's setting (Auto), or chosen in Settings (data-theme on <html>).
+/* Dark: the device's setting (Auto), or chosen in Settings (data-theme on <html>). Grafana's dark greys (canvas #111217,
+   panels #181b1f), so the site, Grafana, the entity service and the sign-in page look like one place.
    The same values twice, because a media query and an attribute can't share one rule. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #141210; --surface: #1f1c1a; --surface-2: #2a2623; --fg: #f3f1ee; --muted: #a49d96; --line: #36312d;
+    --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35;
     --accent: #36E8FF; --accent-fg: #07191b; --accent-soft: #163237;
     --ok: #4ade80; --no: #f87171; --warn: #fbbf24;
     --chart-1: #36E8FF; --chart-2: #f17aa6; --chart-3: #4fc28e; --chart-4: #fb923c;
@@ -50,7 +51,7 @@
   }
 }
 :root[data-theme="dark"] {
-    --bg: #141210; --surface: #1f1c1a; --surface-2: #2a2623; --fg: #f3f1ee; --muted: #a49d96; --line: #36312d;
+    --bg: #111217; --surface: #181b1f; --surface-2: #22252b; --fg: #f3f1ee; --muted: #9fa1ab; --line: #2c2f35;
     --accent: #36E8FF; --accent-fg: #07191b; --accent-soft: #163237;
     --ok: #4ade80; --no: #f87171; --warn: #fbbf24;
     --chart-1: #36E8FF; --chart-2: #f17aa6; --chart-3: #4fc28e; --chart-4: #fb923c;
