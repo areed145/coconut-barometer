@@ -1,86 +1,115 @@
-# Deploying to Render
+# Deploying
 
-The repository includes a Blueprint (`render.yaml`) and a `Dockerfile`. Render builds the image from GitHub on every push to `main`, serves it over HTTPS, and keeps everything that must survive a redeploy on a persistent disk at `/var/data`: the database, the Flickr login, the rate-limit file and the backups.
+The app is one Docker image (`Dockerfile`) with everything that must survive a redeploy in one data directory: the
+database, the Flickr login, the rate-limit file, `secret.key` and the backups. It runs at the Lake house since Nov 30,
+2026: Docker on a Proxmox container, reached through a Cloudflare Tunnel, rebuilt when `main` moves (the homelab repo's
+`web/compose.yaml` and `docs/web-apps.md` are the working example). Render is no longer used; see the end.
 
-## Moving from the flickr-organizer service
-
-The app was called flickr-organizer. A Blueprint from this repository now makes a separate service, `coconut-barometer`, with its own empty disk; bring everything across with a backup:
-
-1. **On the old service:** Settings → Backups → **Back up now**, then **Download** it (`flickr_organizer-….db.gz`), and **Download encryption key** (`secret.key`). Keep the two apart.
-2. **Create the new service:** New → Blueprint → this repository. Open it with the setup code from its Logs and **Restore a backup** with both files (see "What it needs" below).
-3. **Reconnect Flickr** (Settings → Connections → **Connect Flickr**): the Flickr login is a file on the old disk, not in the backup.
-4. Check it, then suspend or delete the old service. Anything the old one did after the backup (APRS positions heard, reviews) stays there; Flickr and WeatherFlow data fill back in by themselves.
-
-Backups from before the move to DuckDB (SQLite) can't be restored; converting one needs the import from git history (`flickr_organizer/store/migration.py`).
-
-DuckDB lets one process use a database at a time, so run command-line commands (`sync`, `backup`, ...) only while the web app is stopped; the app makes its own backups on the schedule in Settings.
+DuckDB lets one process use a database at a time, so run command-line commands (`sync`, `backup`, ...) only while the web
+app is stopped; the app makes its own backups on the schedule in Settings.
 
 ## What it needs
 
-- **A paid Render instance with a disk.** Free instances have no disk and sleep after 15 minutes without visitors, which would lose the database and stop the hourly sync. The Blueprint asks for `1c-2g` (1 CPU, 2 GB): planning the whole library peaks around 400 MB, so the 512 MB size is too tight. Check render.com/pricing for current prices; the disk starts at 5 GB (the database is ~140 MB, plus compressed backups).
-- **This repository on GitHub, private.** It has no secrets in it, but there's no reason to publish your categories and handles.
-- One instance only: a disk can't be shared, and each deploy has a short gap while the old instance stops.
+- **1 CPU and 2 GB of memory.** Planning the whole library peaks around 400 MB; 512 MB is too tight.
+- **A persistent data directory** (`DATA_DIR`, e.g. a volume at `/var/data`): ~140 MB of database plus compressed backups.
+- **HTTPS in front** (a tunnel or a reverse proxy). The app sets Secure cookies and HSTS and refuses to listen beyond
+  localhost without them.
+- One instance only: the database is a single file.
 
-## 1. Prepare locally (to keep your history)
+## Run it
 
-Bringing your current database keeps everything: the photos in review, the paid-for vision results, the stats history, comments, faves, groups, your login, your settings and the API keys (encrypted). Skip to step 2 to start fresh instead.
-
-```bash
-uv run coconut-barometer backup
-ls -lh backups/
+```yaml
+# docker-compose.yml (the Lake setup, trimmed)
+services:
+  coconut-barometer:
+    build: https://github.com/<you>/coconut-barometer.git#main
+    restart: unless-stopped
+    ports: ["10000:10000"]
+    volumes: ["./data:/var/data"]
+    environment:
+      RENDER: "1"                    # server mode: listen on 0.0.0.0:$PORT, secure cookies (the name is historical)
+      PORT: "10000"
+      DATA_DIR: /var/data
+      ALLOWED_HOSTS: example.net,www.example.net
+      TRUSTED_PROXIES: 172.16.0.0/12 # whoever sends X-Forwarded-For: the tunnel's or proxy's address, never "*"
+  cloudflared:                       # or any reverse proxy with HTTPS
+    image: cloudflare/cloudflared
+    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
 ```
 
-The settings that protect the server itself (host, port, allowed hosts and so on) aren't in the database; the server works them out. Keep two files at hand: the newest `backups/coconut_barometer-….db.gz`, and `~/.config/coconut-barometer/secret.key` (the key the API keys are encrypted with).
+`/healthz` answers when it's up. To update, rebuild from `main` and restart; database changes upgrade themselves on start.
 
-## 2. Create the service
+### Environment variables
 
-1. Push to GitHub (`git push`).
-2. In Render: **New → Blueprint**, pick the repository. Render reads `render.yaml`. No environment variables are needed.
-3. Create it. The first deploy builds the image (a few minutes) and starts the app. `/healthz` tells Render it's up.
+| Variable | What |
+| --- | --- |
+| `RENDER=1`, `PORT`, `DATA_DIR` | Server mode on 0.0.0.0:`PORT`, secure cookies; where the data lives |
+| `ALLOWED_HOSTS` | Host names it answers to (comma-separated); add the server's own address for checks from home |
+| `TRUSTED_PROXIES` | Addresses or networks allowed to set X-Forwarded-For (the tunnel's or proxy's). Without it server mode trusts any, which lets a visitor fake their address: set it |
+| `COCONUT_LOCAL=0` / `1` | Force live or local mode (local sends nothing as the station; see the README) |
+| `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` | Sign in through Cloudflare Access (below). Off when unset |
+| `PASSWORD_LOGIN=1` | Keep the password form while Access is on |
+| `SITE_USER` | Who Access and the home network sign in as (default: the only login) |
+| `TRUSTED_NETWORKS` | Networks signed in without a password, e.g. `192.168.4.0/22,100.64.0.0/10` (LAN, tailnet). Never applies to a request that came through Cloudflare |
+| `GRAFANA_PUBLIC_URL`, `GRAFANA_URL` | Grafana's own address (the Grafana tab, Home card and `/grafana/…` redirects go there), and where the server reads its list of dashboards (no credentials sent) |
+| `PLACES`, `NAV_PLACES` | Your other apps: `Name=https://…` pairs for the menu, and which of those names get a top-bar tab (signed in) |
+| `DIGEST_DIR` | The home digest's archive (`runs/`, read-only) for the Digest tab |
 
-## 3. First-run setup
+API keys and the encryption key can't be set from the environment: they live in Settings and in the data directory.
 
-With no login yet, the app opens on a setup page instead of the sign-in page.
+## First-run setup
 
-1. In Render, open the service's **Logs** and find `finish setup with this code: XXXX-XXXX-XXXX`. The page asks for it, so a stranger who finds the new address first can't claim the server. A new code is made at every start until setup is done.
-2. Open `https://<service>.onrender.com`, enter the code, and either:
-   - **Restore a backup:** drag `coconut_barometer_….db.gz` (or `flickr_organizer-….db.gz` from the old service) and `secret.key` onto the drop zone (or paste the key), then **Restore**. The backup is checked as a valid Coconut Barometer library database, and the key is checked against its encrypted API keys. The app restarts into it, keeping the empty database beside it. The page reloads by itself; sign in with your usual login.
-   - **Create a login:** a username and a password of 12+ characters. You're signed in straight away.
-3. **Settings → Connections**: set the keys if you started fresh, then **Connect Flickr**. That opens flickr.com to approve access and brings you back; the login is saved on the disk. (If Flickr refuses the return address, set your Flickr app's callback URL to `https://<your host>/api/flickr/callback` at flickr.com/services/apps.)
-4. Fresh start only: **Settings** for categories, briefs and the rest (or bring them later: `settings import-file` locally, back up, and restore it in **Settings → Backups**).
+With no login yet, the app opens on a setup page. Its log prints `finish setup with this code: XXXX-XXXX-XXXX`
+(`docker compose logs coconut-barometer`); the page asks for it, so a stranger who finds the address first can't claim
+the server.
 
-The encryption key lives at `/var/data/secret.key` on the disk. It's made when you first set an API key, or comes with a restore.
+- **Restore a backup:** drag a `coconut_barometer_….db.gz` and its `secret.key` onto the page. The backup is checked as a
+  valid library database and the key against its encrypted API keys; the app restarts into it.
+- **Or create a login:** a username and a password of 12+ characters.
 
-### Optional environment variables
+Then **Settings → Connections**: set keys if you started fresh, and **Connect Flickr** (its login is a file in the data
+directory, not in backups; Flickr's callback is `https://<your host>/api/flickr/callback`).
 
-- `ALLOWED_HOSTS`: a custom domain (see below). The `onrender.com` name is allowed automatically.
+## Signing in
 
-API keys and the encryption key can't be set from the environment: they live in Settings and on the disk.
-
-The scheduler then keeps itself up to date: an incremental sync every hour (~4 calls), every photo re-read daily, a full sync weekly, per-day stats with backfill, and a backup every 24 h. A fresh start's first sync is a full one (~180 calls, a few minutes). Photos uploaded after that go into **Review** after each sync: processed straight away, or when you open each one (**Settings → Photos → Review**). Older photos are under the **Not processed** preset on the Photos page: open one and **Send to Review**.
-
-## Custom domain
-
-Add it in Render (Settings → Custom Domains) and at your DNS provider as Render shows, then add it to `ALLOWED_HOSTS`. Render issues the certificate.
-
-## Updating
-
-Push to `main`; Render rebuilds and redeploys (`autoDeployTrigger: commit`). Database changes upgrade themselves on start. There's a short gap while the old instance stops, because of the disk.
+- **Password** (default): one owner login, argon2id, throttled.
+- **Cloudflare Access** (`ACCESS_TEAM_DOMAIN`, `ACCESS_AUD`): an Access application guards only `/auth/access` on your
+  host names. Access asks who you are (an email code, say) and sends the request on with a signed token; the app checks
+  its signature against the team's keys, its audience and expiry, and starts its ordinary session. Everything else is
+  unchanged: public pages stay public, private APIs still need the session, so no API route has to be listed in
+  Access. "Sign in" goes straight to Access when it's the only way in; the password form is off unless
+  `PASSWORD_LOGIN=1`.
+- **Home network** (`TRUSTED_NETWORKS`): a browser on those networks is signed in without asking, with a session found
+  on the server (no cookie needed, so plain http at home works). Requests carrying Cloudflare's headers never count,
+  and `TRUSTED_PROXIES` keeps a visitor from claiming a home address through X-Forwarded-For.
 
 ## Backups
 
-- Automatic every `backup.every_hours` (24), keeping `backup.keep` (7), compressed, in `/var/data/backups`. **Settings → Backups** lists them, makes one now, and downloads one (asks for your password: it's the whole database).
-- They're on the same disk as the database, so download one now and then and keep it elsewhere. Render also snapshots the disk daily, but a snapshot of a live database can be inconsistent; prefer the app's backups.
-- API keys stay encrypted in backups; the key isn't in them. Keep a copy of `secret.key` somewhere safe and separate (a password manager): without it, a restored database's API keys can't be read and have to be set again.
-- To restore: **Settings → Backups → Restore a backup** (your password; the key only if the backup came from another machine). The app restarts into it.
+- Automatic every `backup.every_hours` (24), keeping `backup.keep` (7), compressed, in the data directory's `backups/`.
+  **Settings → Backups** lists them, makes one now, and downloads one (asks for your password: it's the whole database).
+- Keep a copy elsewhere (at Lake: the nightly Proxmox backup of the container, copied on to Backblaze B2).
+- API keys stay encrypted in backups; the key isn't in them. Keep `secret.key` somewhere safe and separate (a password
+  manager): without it, a restored database's API keys can't be read.
+- To restore: **Settings → Backups → Restore a backup**. The app restarts into it.
 
 ## Security checklist
 
 - [ ] Repository private; no database, backups or keys in it (`.gitignore` and `.dockerignore` keep them out).
-- [ ] A long, unique password.
-- [ ] A copy of `secret.key` somewhere safe, not next to the downloaded backups.
-- [ ] API keys in one place (Settings, encrypted, or Render's environment), not both.
-- [ ] `ALLOWED_HOSTS` lists only your domains.
+- [ ] `TRUSTED_PROXIES` set to the tunnel's or proxy's address, not left open.
+- [ ] `ALLOWED_HOSTS` lists only your names (and the server's own address if you check it from home).
+- [ ] With Access: the application covers `/auth/access` on every host name, with a policy for just you.
+- [ ] `TRUSTED_NETWORKS` is only networks you control.
+- [ ] A copy of `secret.key` somewhere safe, not next to the backups.
 - [ ] Settings → Account: check signed-in sessions now and then.
 
-What the app does for you: HTTPS only (Render redirects HTTP; the app sends HSTS and Secure, HttpOnly, SameSite=Strict cookies), argon2id passwords, throttled logins, a CSRF token on every change, a strict Content-Security-Policy, only your host names accepted, API keys encrypted at rest and never sent to the browser, your password required again for keys and backups, query strings kept out of the access log, and the app running as an unprivileged user.
+What the app does for you: HSTS and Secure, HttpOnly, SameSite=Strict cookies, argon2id passwords, throttled logins, a
+CSRF token on every change, a strict Content-Security-Policy, only your host names accepted, API keys encrypted at rest
+and never sent to the browser, your password required again for keys and backups, query strings kept out of the access
+log, and the app running as an unprivileged user.
+
+## Render (no longer used)
+
+`render.yaml` is still here: a Render Blueprint (paid instance with a disk at `/var/data`, `/healthz` checks,
+auto-deploy on commit) that ran the site until Nov 30, 2026. Render sets `RENDER`, `PORT` and
+`RENDER_EXTERNAL_HOSTNAME` itself; everything above applies, except that its proxy is Render's (`TRUSTED_PROXIES`
+unset trusts it).
