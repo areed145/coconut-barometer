@@ -71,12 +71,14 @@ def current(request: Request, response: Response, db=Depends(store), rt=Depends(
 
 @router.get("/places")
 def places(sess=Depends(session)):
-    """The owner's other apps, for the menu (PLACES: "Name=https://…" pairs, comma-separated), signed in only."""
+    """The owner's other apps, for the menu (PLACES: "Name=https://…" pairs, comma-separated), signed in only. Those
+    named in NAV_PLACES (comma-separated names) also get a tab in the top bar ("nav": true)."""
+    nav = {n.strip().lower() for n in os.environ.get("NAV_PLACES", "").split(",") if n.strip()}
     out = []
     for part in os.environ.get("PLACES", "").split(","):
         name, _, url = part.partition("=")
         if name.strip() and url.strip().startswith("https://"):
-            out.append({"name": name.strip(), "url": url.strip()})
+            out.append({"name": name.strip(), "url": url.strip(), "nav": name.strip().lower() in nav})
     return out
 
 

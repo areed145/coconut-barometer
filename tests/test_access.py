@@ -116,9 +116,11 @@ class AppTest(Base):
     def test_places(self):
         self.assertEqual(self.c.get("/api/auth/places").status_code, 401)            # signed in only
         with mock.patch.object(access, "from_home", return_value=True), \
-                mock.patch.dict(os.environ, {"PLACES": "Grafana=https://grafana.example.net, Bad=http://x, Entities=https://e.example.net"}):
-            self.assertEqual(self.c.get("/api/auth/places").json(), [{"name": "Grafana", "url": "https://grafana.example.net"},
-                                                                     {"name": "Entities", "url": "https://e.example.net"}])
+                mock.patch.dict(os.environ, {"PLACES": "Grafana=https://grafana.example.net, Bad=http://x, Entities=https://e.example.net",
+                                             "NAV_PLACES": "entities"}):
+            self.assertEqual(self.c.get("/api/auth/places").json(), [
+                {"name": "Grafana", "url": "https://grafana.example.net", "nav": False},
+                {"name": "Entities", "url": "https://e.example.net", "nav": True}])
 
     def test_access_refuses(self):
         self.assertEqual(self.c.get("/auth/access").status_code, 403)                      # no token
