@@ -240,6 +240,7 @@ header.top nav.tabs::-webkit-scrollbar { display: none; }
 .menu-pop > * { padding: var(--s2) var(--s3); text-align: left; color: inherit; text-decoration: none; font-size: var(--text-base); }
 .menu-pop > a:hover, .menu-pop > button:hover { background: var(--surface-2); }
 .menu-pop .who { font-size: var(--text-sm); border-bottom: 1px solid var(--line); }
+.menu-pop > hr { padding: 0; margin: var(--s1) 0; border: 0; border-top: 1px solid var(--line); }
 @keyframes pulse { 50% { opacity: .35; } }
 main.page { padding: var(--s4) calc(var(--gutter) + var(--safe-r)) calc(var(--s6) + var(--safe-b)) calc(var(--gutter) + var(--safe-l));
   max-width: 1600px; margin: 0 auto; }

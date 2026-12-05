@@ -4,6 +4,7 @@ Three ways in (web/access.py): the password form; Cloudflare Access (/auth/acces
 session from its signed token); and the home network, which needs no sign-in (deps.session finds its session)."""
 from __future__ import annotations
 
+import os
 import time
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -66,6 +67,19 @@ def current(request: Request, response: Response, db=Depends(store), rt=Depends(
         raise HTTPException(401, "not logged in")
     mark_owner(response, rt)            # also devices signed in before visitors were counted
     return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"]}
+
+
+@router.get("/places")
+def places(sess=Depends(session)):
+    """The owner's other apps, for the menu (PLACES: "Name=https://…" pairs, comma-separated), signed in only. Those
+    named in NAV_PLACES (comma-separated names) also get a tab in the top bar ("nav": true)."""
+    nav = {n.strip().lower() for n in os.environ.get("NAV_PLACES", "").split(",") if n.strip()}
+    out = []
+    for part in os.environ.get("PLACES", "").split(","):
+        name, _, url = part.partition("=")
+        if name.strip() and url.strip().startswith("https://"):
+            out.append({"name": name.strip(), "url": url.strip(), "nav": name.strip().lower() in nav})
+    return out
 
 
 @router.get("/methods")
