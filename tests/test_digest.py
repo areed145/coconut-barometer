@@ -137,3 +137,34 @@ if __name__ == "__main__":
         for url in ("/api/digest/runs/2026-12-04/snaps/s2.jpg", "/api/digest/runs/2026-12-04/snaps/s1.png",
                     "/api/digest/runs/2026-12-04/snaps/..%2Fdigest.json", "/api/digest/runs/2026-12-04/snaps/x1.jpg"):
             self.assertEqual(self.c.get(url).status_code, 404, url)
+
+
+class DigestDownloadTest(DigestArchiveTest):
+    def test_download(self):
+        """The email as one file: its pictures inlined from the day's folder, a download or a sandboxed print view."""
+        d = os.path.join(self.root, "2026-12-04")
+        os.makedirs(os.path.join(d, "snaps"))
+        open(os.path.join(d, "snaps", "s1.jpg"), "wb").write(b"\xff\xd8\xff")
+        open(os.path.join(d, "email.html"), "w").write(
+            '<html><head></head><body><img src="cid:activity@digest"><img src="cid:snap-s1@digest">'
+            '<img src="cid:snap-..%2Fx@digest"><img src="cid:nochart@digest"><script>alert(1)</script></body></html>')
+        url = "/api/digest/runs/2026-12-04/download.html"
+        self.assertEqual(self.c.get(url).status_code, 401)
+        self.login()
+        r = self.c.get(url)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn('attachment; filename="home-digest-2026-12-04.html"', r.headers["content-disposition"])
+        self.assertIn("data:image/png;base64,", r.text)
+        self.assertIn("data:image/jpeg;base64,/9j/", r.text)
+        self.assertNotIn("cid:activity", r.text)
+        self.assertIn('src=""', r.text)                                      # an unknown picture is left out
+        csp = r.headers["content-security-policy"]
+        self.assertTrue(csp.startswith("sandbox"), csp)
+        self.assertIn("script-src 'nonce-", csp)
+        p = self.c.get(url + "?print=1")
+        self.assertNotIn("content-disposition", p.headers)
+        nonce = p.headers["content-security-policy"].split("'nonce-")[1].split("'")[0]
+        self.assertIn(f'<script nonce="{nonce}">', p.text)
+        self.assertIn("<title>Home digest 2026-12-04</title>", p.text)
+        for bad in ("/api/digest/runs/2026-12-03/download.html", "/api/digest/runs/..%2F/download.html", "/api/digest/runs/x/download.html"):
+            self.assertEqual(self.c.get(bad).status_code, 404, bad)
