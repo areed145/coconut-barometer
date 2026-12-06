@@ -10,16 +10,22 @@ tags (headings, paragraphs, lists, tables, links, emphasis), each with only the 
 else is dropped, keeping its text. The page draws that tree with Preact. A <div data-chart="id"> becomes a chart
 node: the interactive chart where there's data for one, else the picture. A <div data-snaps="s1 s4"> becomes a row
 of the cameras' pictures the digest placed (snaps/<id>.jpg and <id>-full.jpg beside digest.json).
+
+A day also downloads as one file, to keep or send: the email as sent (email.html) with its pictures inlined. That is
+the model's HTML, so it's served as a download, or (?print=1, for Save as PDF) in a sandbox: its own origin, no
+scripts but the one that opens the print dialog, pictures only from itself.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
+import secrets
 from html.parser import HTMLParser
 
-from fastapi import APIRouter, Depends, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import FileResponse, HTMLResponse
 
 from .deps import session, viewer
 
@@ -29,6 +35,7 @@ DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 CHART_ID = re.compile(r"^[A-Za-z0-9_]{1,40}$")
 SNAP_ID = re.compile(r"^s\d{1,3}$")
 SNAP_FILE = re.compile(r"^(s\d{1,3})(-full)?\.jpg$")
+CID = re.compile(r"cid:(snap-)?([A-Za-z0-9_]{1,40})@digest")   # the email's pictures: charts/<id>.png, snaps/<id>.jpg
 TAGS = {"h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "b", "em", "i", "small", "code", "br", "a", "div", "span",
         "table", "thead", "tbody", "tr", "th", "td"}
 VOID = {"br"}
@@ -203,3 +210,41 @@ def snap_jpg(day: str, name: str, sess=Depends(session)):
     if not os.path.isfile(path):
         raise HTTPException(404, "not found")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _inline(day: str, page: str) -> str:
+    """The email's cid: pictures as data: URLs, from the day's own folder; an unknown one is left out."""
+    def one(m):
+        snap, name = m.group(1), m.group(2)
+        path = os.path.join(base(), day, "snaps", f"{name}.jpg") if snap else os.path.join(base(), day, "charts", f"{name}.png")
+        try:
+            with open(path, "rb") as f:
+                data = base64.b64encode(f.read()).decode()
+        except OSError:
+            return ""
+        return f"data:image/{'jpeg' if snap else 'png'};base64,{data}"
+    return CID.sub(one, page)
+
+
+@router.get("/api/digest/runs/{day}/download.html")
+def download(day: str, for_print: int = Query(0, alias="print"), sess=Depends(session)):
+    """The day's digest as one HTML file (the email, pictures included): a download, or a print view for a PDF."""
+    if not base() or not DATE.match(day):
+        raise HTTPException(404, "not found")
+    try:
+        with open(os.path.join(base(), day, "email.html")) as f:
+            page = _inline(day, f.read())
+    except OSError:
+        raise HTTPException(404, "no digest that day")
+    nonce = secrets.token_urlsafe(16)
+    csp = (f"sandbox allow-modals allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+           f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    headers = {"Content-Security-Policy": csp, "Cache-Control": "private, no-store"}
+    if for_print:
+        js = f'<script nonce="{nonce}">addEventListener("load", () => setTimeout(() => print(), 300))</script>'
+        page = page.replace("</body>", js + "</body>") if "</body>" in page else page + js
+        title = f"<title>Home digest {day}</title>"
+        page = page.replace("<head>", "<head>" + title, 1) if "<head>" in page and "<title>" not in page else page
+    else:
+        headers["Content-Disposition"] = f'attachment; filename="home-digest-{day}.html"'
+    return HTMLResponse(page, headers=headers)
