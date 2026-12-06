@@ -11,9 +11,10 @@ else is dropped, keeping its text. The page draws that tree with Preact. A <div 
 node: the interactive chart where there's data for one, else the picture. A <div data-snaps="s1 s4"> becomes a row
 of the cameras' pictures the digest placed (snaps/<id>.jpg and <id>-full.jpg beside digest.json).
 
-A day also downloads as one file, to keep or send: the email as sent (email.html) with its pictures inlined. That is
-the model's HTML, so it's served as a download, or (?print=1, for Save as PDF) in a sandbox: its own origin, no
-scripts but the one that opens the print dialog, pictures only from itself.
+A day also downloads as one file, to keep or send: the email as sent (email.html) with its pictures inlined, or as a
+PDF (digest.pdf, which the digest renders from the same email). The HTML is the model's, so it's served as a download
+(or, ?print=1, in a sandbox: its own origin, no scripts but the one that opens the print dialog, pictures only from
+itself).
 """
 from __future__ import annotations
 
@@ -186,6 +187,7 @@ def run(day: str, sess=Depends(session)):
                           "thumb": f"/api/digest/runs/{day}/snaps/{sid}.jpg", "full": f"/api/digest/runs/{day}/snaps/{sid}-full.jpg"}
     return {"date": day, "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
             "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts, "snaps": snaps,
+            "pdf": os.path.isfile(os.path.join(base(), day, "digest.pdf")),
             "newer": days[i - 1] if i > 0 else None, "older": days[i + 1] if 0 <= i < len(days) - 1 else None}
 
 
@@ -248,3 +250,15 @@ def download(day: str, for_print: int = Query(0, alias="print"), sess=Depends(se
     else:
         headers["Content-Disposition"] = f'attachment; filename="home-digest-{day}.html"'
     return HTMLResponse(page, headers=headers)
+
+
+@router.get("/api/digest/runs/{day}/download.pdf")
+def download_pdf(day: str, sess=Depends(session)):
+    """The day's digest as a PDF (the digest renders it from the email), downloaded."""
+    if not base() or not DATE.match(day):
+        raise HTTPException(404, "not found")
+    path = os.path.join(base(), day, "digest.pdf")
+    if not os.path.isfile(path):
+        raise HTTPException(404, "no PDF that day")
+    return FileResponse(path, media_type="application/pdf", filename=f"home-digest-{day}.pdf",
+                        headers={"Cache-Control": "private, no-store"})

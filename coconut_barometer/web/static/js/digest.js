@@ -4,7 +4,7 @@
 // there's data for it (hover for values; the email's pictures link here with ?chart=<id>; digest_charts.js draws the
 // ones without a time axis), and the picture only for an older digest saved before those had data. The cameras'
 // pictures the digest placed show as a grid (#/digest/<day>?snap=<id> from the email scrolls to one). HTML and PDF
-// download the day as the email, pictures included (PDF: the browser's print dialog, Save as PDF).
+// download the day as the email, pictures included (a day saved before PDFs: Print, the browser's print dialog).
 // The digest comes as a tree of allowed tags from the server, never as HTML, and is drawn here with Preact.
 import uPlot from "../vendor/uPlot.esm.js";
 import { html, useState, useEffect, useRef, api, useThemeTick } from "./lib.js";
@@ -86,7 +86,8 @@ function Day({ date, chart, snap }) {
     <p class="muted digest-when"><span>${longDate(d.date)}${d.window ? ` · ${d.window}` : ""}</span>
       <span class="digest-dl">
         <a href=${`/api/digest/runs/${d.date}/download.html`} download=${`home-digest-${d.date}.html`} title="Download as one HTML file (pictures included)">HTML</a>
-        <a href=${`/api/digest/runs/${d.date}/download.html?print=1`} target="_blank" rel="noopener" title="Opens the print dialog: choose Save as PDF">PDF</a>
+        ${d.pdf ? html`<a href=${`/api/digest/runs/${d.date}/download.pdf`} download=${`home-digest-${d.date}.pdf`} title="Download as a PDF">PDF</a>`
+          : html`<a href=${`/api/digest/runs/${d.date}/download.html?print=1`} target="_blank" rel="noopener" title="No PDF saved that day: opens the print dialog (Save as PDF)">Print</a>`}
       </span></p>
     ${d.nodes.map((n, i) => html`<${Node} key=${i} n=${n} charts=${d.charts} snaps=${d.snaps || {}} />`)}
   </article>`;

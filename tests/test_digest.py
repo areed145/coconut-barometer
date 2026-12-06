@@ -168,3 +168,18 @@ class DigestDownloadTest(DigestArchiveTest):
         self.assertIn("<title>Home digest 2026-12-04</title>", p.text)
         for bad in ("/api/digest/runs/2026-12-03/download.html", "/api/digest/runs/..%2F/download.html", "/api/digest/runs/x/download.html"):
             self.assertEqual(self.c.get(bad).status_code, 404, bad)
+
+
+class DigestPdfTest(DigestArchiveTest):
+    def test_pdf_download(self):
+        """digest.pdf beside the day downloads as a file, signed in; the day says whether there is one."""
+        open(os.path.join(self.root, "2026-12-04", "digest.pdf"), "wb").write(b"%PDF-1.7 test")
+        url = "/api/digest/runs/2026-12-04/download.pdf"
+        self.assertEqual(self.c.get(url).status_code, 401)
+        self.login()
+        r = self.c.get(url)
+        self.assertEqual((r.status_code, r.headers["content-type"], r.content), (200, "application/pdf", b"%PDF-1.7 test"))
+        self.assertIn('home-digest-2026-12-04.pdf', r.headers["content-disposition"])
+        self.assertTrue(self.c.get("/api/digest/runs/2026-12-04").json()["pdf"])
+        self.assertFalse(self.c.get("/api/digest/runs/2026-12-03").json()["pdf"])
+        self.assertEqual(self.c.get("/api/digest/runs/2026-12-03/download.pdf").status_code, 404)
