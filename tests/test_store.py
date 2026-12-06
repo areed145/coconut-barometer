@@ -246,6 +246,21 @@ class SlowQueryTest(unittest.TestCase):
         with self.assertNoLogs("coconut_barometer.store.db", "WARNING"):
             self.assertFalse(db.Watchdog(after=5.0).check())
 
+    def test_cpu_report_names_busy_threads(self):
+        """The first call sets the baseline; the next says how much CPU each thread used since, by name."""
+        import time
+        from coconut_barometer.store import db
+        dog = db.Watchdog()
+        if not dog.thread_cpu():
+            self.skipTest("no /proc here")
+        self.assertIsNone(dog.cpu_report(now=100.0))
+        end = time.process_time() + 1.2
+        while time.process_time() < end:          # burn a little CPU on this thread
+            pass
+        line = dog.cpu_report(now=160.0)
+        self.assertIn("CPU over the last 1 min", line)
+        self.assertIn("MainThread", line)
+
 
 if __name__ == "__main__":
     unittest.main()

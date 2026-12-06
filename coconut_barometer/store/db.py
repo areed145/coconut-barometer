@@ -186,8 +186,10 @@ class Watchdog:
     """Every few seconds: when a statement has run, or a transaction held a write lock, for longer than `after`
     seconds, log it once per stall with every thread's stack (the app's own frames). A stall that stops the site for a
     minute (Dec 6: a one-row read of meta waited up to 60 s) then says what it was waiting on."""
-    def __init__(self, after: float = 15.0, every: float = 5.0):
-        self.after, self.every = after, every
+    def __init__(self, after: float = 15.0, every: float = 5.0, cpu_every: float = 3600.0):
+        self.after, self.every, self.cpu_every = after, every, cpu_every
+        self._cpu_last: dict[int, float] = {}
+        self._cpu_at = 0.0
         self._stop = threading.Event()
         self._thread = None
         self._reported = False
@@ -231,10 +233,50 @@ class Watchdog:
                     f"{f.filename.split('coconut_barometer/')[-1]}:{f.lineno} {f.name}" for f in reversed(own[-6:])))
         return out
 
+    @staticmethod
+    def thread_cpu() -> dict[int, float]:
+        """CPU seconds each of this process's threads has used, by native thread id (Linux /proc; {} elsewhere)."""
+        out = {}
+        tick = os.sysconf("SC_CLK_TCK") if hasattr(os, "sysconf") else 100
+        try:
+            tids = os.listdir("/proc/self/task")
+        except OSError:
+            return out
+        for tid in tids:
+            try:
+                with open(f"/proc/self/task/{tid}/stat") as f:
+                    fields = f.read().rsplit(")", 1)[1].split()
+                out[int(tid)] = (int(fields[11]) + int(fields[12])) / tick     # utime + stime
+            except (OSError, ValueError, IndexError):
+                pass
+        return out
+
+    def cpu_report(self, now: float | None = None) -> str | None:
+        """Once per cpu_every: the busiest threads since the last report, by name. CT 112's CPU climbed from ~15% to
+        ~40% (spikes past one core) over a day of uptime and fell back at a restart (Dec 6): this says which loop."""
+        now = time.monotonic() if now is None else now
+        cur = self.thread_cpu()
+        if not cur:
+            return None
+        if not self._cpu_at:
+            self._cpu_last, self._cpu_at = cur, now
+            return None
+        span = now - self._cpu_at
+        names = {t.native_id: t.name for t in threading.enumerate() if getattr(t, "native_id", None)}
+        used = sorted(((cur[tid] - self._cpu_last.get(tid, 0.0), names.get(tid, f"native-{tid}")) for tid in cur), reverse=True)
+        total = sum(u for u, _ in used)
+        self._cpu_last, self._cpu_at = cur, now
+        top = ", ".join(f"{name} {u:.0f} s" for u, name in used[:6] if u >= 1)
+        return f"CPU over the last {span / 60:.0f} min: {total:.0f} s ({100 * total / span:.0f}% of a core); busiest: {top or 'none'}"
+
     def _loop(self):
         while not self._stop.wait(self.every):
             try:
                 self.check()
+                if time.monotonic() - self._cpu_at >= self.cpu_every:
+                    line = self.cpu_report()
+                    if line:
+                        logger.info(line)
             except Exception:                   # never take the app down for a log line
                 logger.exception("database watchdog")
 
