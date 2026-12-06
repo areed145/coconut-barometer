@@ -22,7 +22,7 @@ from fastapi.staticfiles import StaticFiles
 
 from ..errors import caught, reporter
 from ..store import SchemaTooNew
-from ..store.db import SLOW_SECONDS, running
+from ..store.db import SLOW_SECONDS, Watchdog, running
 from .api import admin, analytics, aprs, auth, gallery, home, maps, music, push, review, setup, status, sync, visitors, weather
 from .deps import session
 from . import assets, digest, fuzer, grafana, share
@@ -82,7 +82,9 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
     async def lifespan(app: FastAPI):
         if scheduler:
             rt.start_scheduler()
+        watchdog = Watchdog().start()           # a database stall says what it's waiting on (store/db.py)
         yield
+        watchdog.stop()
         for took, sql in running(min_seconds=SLOW_SECONDS):   # what was stuck when the platform stopped us
             logger.warning("still running at shutdown: %.1f s: %s", took, sql)
         rt.stop()

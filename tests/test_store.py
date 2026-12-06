@@ -225,6 +225,27 @@ class SlowQueryTest(unittest.TestCase):
         self.assertEqual([sql for _, sql in seen[0]], ["SELECT pretend slow"])
         self.assertEqual(db.running(), [])
 
+    def test_watchdog_reports_a_long_transaction_once(self):
+        """A transaction holding the write lock past the limit is logged once, with where it was opened; then over."""
+        import time
+        from coconut_barometer.store import db
+        dog = db.Watchdog(after=5.0)
+        with self.store.db:
+            with self.assertLogs("coconut_barometer.store.db", "WARNING") as logs:
+                self.assertTrue(dog.check(now=time.monotonic() + 10))
+                self.assertTrue(dog.check(now=time.monotonic() + 11))      # same stall: not again
+            self.assertEqual(len(logs.output), 1)
+            self.assertIn("transaction holding the write lock", logs.output[0])
+        with self.assertLogs("coconut_barometer.store.db", "WARNING") as logs:
+            self.assertFalse(dog.check())
+        self.assertIn("database stall over", logs.output[0])
+        self.assertEqual(db.stalled(0.0)["transactions"], [])
+
+    def test_watchdog_quiet_when_nothing_is_slow(self):
+        from coconut_barometer.store import db
+        with self.assertNoLogs("coconut_barometer.store.db", "WARNING"):
+            self.assertFalse(db.Watchdog(after=5.0).check())
+
 
 if __name__ == "__main__":
     unittest.main()

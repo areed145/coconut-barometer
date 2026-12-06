@@ -163,6 +163,82 @@ def _timed(sql: str, call):
             logger.warning("slow query: %.1f s: %s", took, _short_sql(sql))
 
 
+_held: dict[int, tuple[float, str]] = {}      # thread id -> (when it took a database's write lock for a transaction, where)
+
+
+def _where(skip: int = 2, depth: int = 6) -> str:
+    """The app's own frames that led here, innermost last ("store/library.py:120 add <- sync.py:88 run")."""
+    import traceback
+    frames = [f for f in traceback.extract_stack()[:-skip] if "coconut_barometer" in f.filename]
+    return " <- ".join(f"{f.filename.split('coconut_barometer/')[-1]}:{f.lineno} {f.name}" for f in reversed(frames[-depth:]))
+
+
+def stalled(min_seconds: float, now: float | None = None) -> dict:
+    """What has been going on for at least min_seconds: statements still running and transactions still holding a
+    write lock (with where they were opened). For the watchdog."""
+    now = time.monotonic() if now is None else now
+    with _running_guard:
+        held = [(now - t, w) for t, w in _held.values()]
+    return {"statements": running(min_seconds, now), "transactions": sorted([h for h in held if h[0] >= min_seconds], reverse=True)}
+
+
+class Watchdog:
+    """Every few seconds: when a statement has run, or a transaction held a write lock, for longer than `after`
+    seconds, log it once per stall with every thread's stack (the app's own frames). A stall that stops the site for a
+    minute (Dec 6: a one-row read of meta waited up to 60 s) then says what it was waiting on."""
+    def __init__(self, after: float = 15.0, every: float = 5.0):
+        self.after, self.every = after, every
+        self._stop = threading.Event()
+        self._thread = None
+        self._reported = False
+
+    def start(self):
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._loop, name="db-watchdog", daemon=True)
+            self._thread.start()
+        return self
+
+    def stop(self):
+        self._stop.set()
+
+    def check(self, now: float | None = None) -> bool:
+        s = stalled(self.after, now)
+        if not (s["statements"] or s["transactions"]):
+            if self._reported:
+                logger.warning("database stall over")
+            self._reported = False
+            return False
+        if not self._reported:
+            self._reported = True
+            lines = [f"statement running {took:.0f} s: {sql}" for took, sql in s["statements"][:8]]
+            lines += [f"transaction holding the write lock {took:.0f} s, opened at {where}" for took, where in s["transactions"]]
+            lines += self._stacks()
+            logger.warning("database stall:\n  " + "\n  ".join(lines))
+        return True
+
+    @staticmethod
+    def _stacks() -> list[str]:
+        import sys
+        import traceback
+        names = {t.ident: t.name for t in threading.enumerate()}
+        out = []
+        for ident, frame in sys._current_frames().items():
+            if ident == threading.get_ident():
+                continue
+            own = [f for f in traceback.extract_stack(frame) if "coconut_barometer" in f.filename]
+            if own:
+                out.append(f"thread {names.get(ident, ident)}: " + " <- ".join(
+                    f"{f.filename.split('coconut_barometer/')[-1]}:{f.lineno} {f.name}" for f in reversed(own[-6:])))
+        return out
+
+    def _loop(self):
+        while not self._stop.wait(self.every):
+            try:
+                self.check()
+            except Exception:                   # never take the app down for a log line
+                logger.exception("database watchdog")
+
+
 _locks: dict[str, threading.RLock] = {}
 _locks_guard = threading.Lock()
 
@@ -226,8 +302,13 @@ class Connection:
         self._lock.acquire()
         try:
             if self._depth == 0:
+                with _running_guard:
+                    _held[threading.get_ident()] = (time.monotonic(), _where())
                 self.raw.begin()
         except BaseException:
+            if self._depth == 0:
+                with _running_guard:
+                    _held.pop(threading.get_ident(), None)
             self._lock.release()
             raise
         self._depth += 1
@@ -239,6 +320,9 @@ class Connection:
             if self._depth == 0:
                 self.raw.rollback() if typ else self.raw.commit()
         finally:
+            if self._depth == 0:
+                with _running_guard:
+                    _held.pop(threading.get_ident(), None)
             self._lock.release()
 
     def commit(self):
