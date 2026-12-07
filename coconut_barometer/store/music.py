@@ -230,21 +230,31 @@ class MusicStore(Database):
                              f.get("end_year"), json.dumps(f.get("genres") or []), json.dumps(f.get("tags") or []), now,
                              MB_RELS_VERSION))
 
-    def mb_graph(self) -> dict:
+    def mb_graph(self, wanted=None) -> dict:
         """What the artist graph reads: each (track artist, role, credited name, MBID) with its track count and, but
         for the main credit, its tracks (items: [{track, album, detail}], the first MB_TRACK_ITEMS), and the artists'
-        relations."""
-        credits = [dict(r) for r in self.db.execute(
+        relations. wanted(track artist) -> bool: only those artists' tracks. Every credit in the library, with its
+        tracks, took more than DuckDB's 512 MB to gather (Dec 7, Music → Artists for 7 days), and a period's graph
+        draws at most a few hundred artists."""
+        where, params = "", ()
+        if wanted is not None:
+            names = [r[0] for r in self.db.execute("SELECT DISTINCT artist FROM music_tracks WHERE artist <> ''") if wanted(r[0])]
+            where, params = "WHERE t.artist IN (SELECT unnest(?::VARCHAR[])) ", (names,)
+        credits = [] if wanted is not None and not params[0] else [dict(r) for r in self.db.execute(
             "SELECT t.artist, c.role, c.name, c.mbid, COUNT(DISTINCT c.track_id) AS tracks, "
-            "CASE WHEN c.role = 'artist' THEN NULL ELSE list({'track': t.name, 'album': t.album, 'detail': c.detail} "
-            f"ORDER BY t.album, t.name)[1:{MB_TRACK_ITEMS}] END AS items "
-            f"FROM {self._MB_ALL_CREDITS} c JOIN music_tracks t ON t.id = c.track_id GROUP BY t.artist, c.role, c.name, c.mbid")]
+            "list({'track': t.name, 'album': t.album, 'detail': c.detail} ORDER BY t.album, t.name) "
+            f"FILTER (WHERE c.role <> 'artist')[1:{MB_TRACK_ITEMS}] AS items "
+            f"FROM {self._MB_ALL_CREDITS} c JOIN music_tracks t ON t.id = c.track_id {where}"
+            "GROUP BY t.artist, c.role, c.name, c.mbid", params)]
         rels = [dict(r) for r in self.db.execute(
             "SELECT r.mbid, a.name, r.role, r.other, r.other_name FROM mb_artist_rels r JOIN mb_artists a ON a.mbid = r.mbid")]
-        artists = {r["mbid"]: {**dict(r), "genres": json.loads(r["genres"] or "[]"), "tags": json.loads(r["tags"] or "[]")}
-                   for r in self.db.execute("SELECT mbid, type, country, area, begin_year, end_year, genres, tags "
-                                            "FROM mb_artists WHERE profiled IS NOT NULL")}
-        return {"credits": credits, "rels": rels, "artists": artists}
+        return {"credits": credits, "rels": rels, "artists": self.mb_artists()}
+
+    def mb_artists(self) -> dict:
+        """MBID -> what MusicBrainz says of the artist (type, country, area, years, genres, tags), for those profiled."""
+        return {r["mbid"]: {**dict(r), "genres": json.loads(r["genres"] or "[]"), "tags": json.loads(r["tags"] or "[]")}
+                for r in self.db.execute("SELECT mbid, type, country, area, begin_year, end_year, genres, tags "
+                                         "FROM mb_artists WHERE profiled IS NOT NULL")}
 
     def mb_progress(self) -> dict:
         r = self.db.execute("SELECT COUNT(*), COUNT(recording), COUNT(recording) FILTER (WHERE COALESCE(credits_v, 1) < ?) "

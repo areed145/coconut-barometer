@@ -112,7 +112,8 @@ def _pair(a: str, b: str) -> tuple[str, str]:
 def build(rows: list[dict], limit: int | None = NODES, mb: dict | None = None, profiles: dict | None = None,
           now: float | None = None, min_plays: int = 0) -> dict:
     """rows: music_graph_plays, in play order (artist, genres, composer, played_at, name, ms). mb: store.mb_graph().
-    profiles: store.profiles(), what Claude said about each artist. limit: the most played drawn, or None for every
+    mb may also be store.mb_graph itself, called with which track artists matter once the drawn artists are known, so
+    only their credits are read. profiles: store.profiles(), what Claude said about each artist. limit: the most played drawn, or None for every
     artist with over min_plays plays (the explorer's whole graph, music_explore.py)."""
     known = {r["artist"] for r in rows}
     plays: Counter = Counter()
@@ -134,6 +135,11 @@ def build(rows: list[dict], limit: int | None = NODES, mb: dict | None = None, p
                 credit_artists[c][main] += 1
     nodes = [a for a, n in plays.most_common(limit) if n > max(0, min_plays)]
     keep = set(nodes)
+    if callable(mb):
+        def wanted(artist: str) -> bool:               # a track whose credits can link drawn artists (credit_rows)
+            main, others = credited(artist, "", known)
+            return main in keep or any(o in keep for o in others)
+        mb = mb(wanted)
     found: dict = defaultdict(dict)                    # pair -> (type, from) -> what's known of that relationship
 
     def add(a, b, kind, frm=None, tracks=1, via="", person=None, note=None, score=None, said=None, items=()):
@@ -580,4 +586,4 @@ def report(store, days: int, now: float | None = None, limit: int = NODES, dates
     now = now if now is not None else dt.datetime.now(dt.timezone.utc).timestamp()
     w = P.window(days, dates, zone, int(now))
     rows = [r for r in P.within(store.music_graph_plays(), w) if r["played_at"] >= w["since"]]
-    return build(rows, limit=max(10, min(MAX_NODES, limit)), mb=store.mb_graph(), profiles=store.profiles(), now=now)
+    return build(rows, limit=max(10, min(MAX_NODES, limit)), mb=store.mb_graph, profiles=store.profiles(), now=now)

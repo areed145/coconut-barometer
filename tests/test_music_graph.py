@@ -168,6 +168,28 @@ class Report(unittest.TestCase):
         self.assertEqual([(e["a"], e["b"]) for e in g["edges"]], [("A", "B")])
         self.assertNotIn("ai", g)
 
+    def test_the_report_reads_only_the_credits_of_the_period_s_artists(self):
+        store = Store(os.path.join(tempfile.mkdtemp(), "t.duckdb"))
+        day = 86400
+        for a, at in [("A", 100 * day), ("B", 100 * day + 1), ("A", 100 * day + 2), ("Z", 1)]:
+            store.db.execute("INSERT INTO music_tracks (id, kind, name, artist, album, genres) VALUES (?, 'songs', 'x', ?, '', '[]') ON CONFLICT DO NOTHING", (a, a))
+            store.db.execute("INSERT INTO music_plays (track_id, played_at, seen_at, source) VALUES (?, ?, ?, 'export')", (a, at, at))
+        for track, role, name in [("A", "artist", "A"), ("B", "artist", "B"), ("A", "featured", "B"), ("Z", "producer", "P")]:
+            store.db.execute("INSERT INTO mb_credits (track_id, role, name, mbid) VALUES (?, ?, ?, ?)", (track, role, name, f"id-{name}"))
+        read = []
+        whole = store.mb_graph
+
+        def spy(wanted=None):
+            got = whole(wanted)
+            read.extend(c["artist"] for c in got["credits"])
+            return got
+        store.mb_graph = spy
+        g = G.report(store, 7, now=100 * day + 10)
+        self.assertEqual([(e["a"], e["b"], [r["type"] for r in e["rels"]]) for e in g["edges"]], [("A", "B", ["featured"])])
+        self.assertEqual(sorted(set(read)), ["A", "B"])                  # Z wasn't played in the period: not read
+        self.assertEqual({c["artist"] for c in whole()["credits"]}, {"A", "B", "Z"})
+        self.assertEqual(whole(lambda a: False)["credits"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

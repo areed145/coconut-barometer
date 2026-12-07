@@ -114,7 +114,7 @@ class ArtistProfiles:
         have = store.profiles().values()
         scenes = Counter(s for p in have for s in p["scenes"])
         styles = Counter(s for p in have for s in p["styles"])
-        for a in store.mb_graph()["artists"].values():
+        for a in store.mb_artists().values():
             styles.update({g: 1 for g, _ in a["genres"]})
 
         def use(c: Counter) -> str:
