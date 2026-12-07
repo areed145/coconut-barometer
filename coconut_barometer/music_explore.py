@@ -202,7 +202,7 @@ class Explorer:
             with heavy("music explorer graph"):
                 started = time.perf_counter()
                 rows = store.music_graph_plays()
-                g = G.build(rows, limit=None, mb=store.mb_graph(), profiles=store.profiles(), now=self.clock(),
+                g = G.build(rows, limit=None, mb=store.mb_graph, profiles=store.profiles(), now=self.clock(),
                             min_plays=MIN_PLAYS)
                 known = {r["artist"] for r in rows}
                 main = {a: G.credited(a, "", known)[0] for a in known}
