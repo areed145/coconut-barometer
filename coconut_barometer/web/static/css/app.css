@@ -1062,6 +1062,14 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .digest-cal-key { position: relative; font-size: var(--text-xs); margin: var(--s3) 0 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .digest-cal-key .digest-cal-dot, .digest-cal-key .digest-cal-flag { position: static; margin: 0; transform: none; }
 .digest-main { min-width: 0; }
+.digest-kinds { display: flex; gap: 2px; max-width: 1120px; margin: 0 auto var(--s3); }
+.digest-kinds a { padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--r-pill); font-size: var(--text-sm); color: var(--muted); text-decoration: none; }
+.digest-kinds a.on { background: var(--accent-soft); color: var(--accent); border-color: transparent; font-weight: 600; }
+.digest-weeks ul { list-style: none; margin: var(--s2) 0 0; padding: 0; }
+.digest-weeks li a { position: relative; display: flex; justify-content: space-between; align-items: center; padding: 6px 8px; border-radius: var(--r-sm); color: var(--fg); text-decoration: none; font-size: var(--text-sm); }
+.digest-weeks li a:hover { background: var(--surface-2); }
+.digest-weeks li a.on { background: var(--accent-soft); color: var(--accent); }
+.digest-weeks li .digest-cal-dot, .digest-weeks li .digest-cal-flag { position: static; margin: 0; transform: none; }
 .digest-nav { display: flex; justify-content: space-between; gap: var(--s4); margin: 0 0 var(--s2); }
 @media (max-width: 860px) { .digest-wrap { grid-template-columns: minmax(0, 1fr); } .digest-cal { position: static; max-width: 420px; width: 100%; margin: 0 auto; } .digest-cal-day { padding: 3px 0 10px; } }
 .digest { max-width: 820px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);

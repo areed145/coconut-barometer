@@ -3,7 +3,9 @@
 The homelab repo's digest (web/digest/digest.py, on the same machine as this app on the Lake rack) archives every run
 as <DIGEST_DIR>/YYYY-MM-DD/: digest.json (the digest as an HTML fragment, its lede and "Needs attention" items, its
 charts' titles and, for charts over time, their data), charts/<id>.png. Set DIGEST_DIR (read-only mount) and this
-serves them to the Digest page; without it the page says it isn't set up and the tab stays hidden.
+serves them to the Digest page; without it the page says it isn't set up and the tab stays hidden. The weekly digest
+(web/digest/weekly.py, Sundays) archives the same files under <DIGEST_DIR>/weekly/<the week's Sunday>/: the same
+routes serve it under /api/digest/weeks/ instead of /api/digest/runs/.
 
 The fragment was written by a model, so it never reaches the page as HTML: it's parsed here into a tree of allowed
 tags (headings, paragraphs, lists, tables, links, emphasis), each with only the attributes it may have; everything
@@ -41,11 +43,19 @@ TAGS = {"h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "b", "em", "i",
         "table", "thead", "tbody", "tr", "th", "td"}
 VOID = {"br"}
 CLASSES = {"attention", "lede", "t"}           # the digest's own: the attention box, the opening lines, small tables
-_cache: dict[str, tuple[float, dict]] = {}     # date -> (mtime, digest.json): the list reads every day's
+_cache: dict[str, tuple[float, dict]] = {}     # digest.json's path -> (mtime, it): the list reads every day's
+KINDS = {"runs": "", "weeks": "weekly"}         # the URL's word -> the folder under DIGEST_DIR: days, and the weeklies
 
 
 def base() -> str:
     return os.environ.get("DIGEST_DIR", "").strip()
+
+
+def root(kind: str = "runs") -> str:
+    """The folder of one kind of digest (404 for an unknown kind)."""
+    if kind not in KINDS:
+        raise HTTPException(404, "not found")
+    return os.path.join(base(), KINDS[kind]) if KINDS[kind] else base()
 
 
 def _safe_href(href: str) -> str | None:
@@ -118,15 +128,15 @@ def to_nodes(fragment: str) -> list:
     return p.root["children"]
 
 
-def _load(day: str) -> dict | None:
+def _load(day: str, kind: str = "runs") -> dict | None:
     if not base() or not DATE.match(day):
         return None
-    path = os.path.join(base(), day, "digest.json")
+    path = os.path.join(root(kind), day, "digest.json")
     try:
         mtime = os.path.getmtime(path)
     except OSError:
         return None
-    hit = _cache.get(day)
+    hit = _cache.get(path)
     if hit and hit[0] == mtime:
         return hit[1]
     try:
@@ -134,13 +144,13 @@ def _load(day: str) -> dict | None:
             rec = json.load(f)
     except (OSError, ValueError):
         return None
-    _cache[day] = (mtime, rec)
+    _cache[path] = (mtime, rec)
     return rec
 
 
-def _days() -> list[str]:
+def _days(kind: str = "runs") -> list[str]:
     try:
-        return sorted((d for d in os.listdir(base()) if DATE.match(d)), reverse=True)
+        return sorted((d for d in os.listdir(root(kind)) if DATE.match(d)), reverse=True)
     except OSError:
         return []
 
@@ -151,74 +161,76 @@ def glance(sess=Depends(viewer)):
     if not sess or not base():
         return {"enabled": False}
     days = _days()
-    return {"enabled": True, "latest": days[0] if days else None, "count": len(days)}
+    return {"enabled": True, "latest": days[0] if days else None, "count": len(days), "weeks": len(_days("weeks"))}
 
 
-@router.get("/api/digest/runs")
-def runs(sess=Depends(session)):
-    """Every archived day, newest first: its lede and what it asked to look at."""
+@router.get("/api/digest/{kind}")
+def runs(kind: str, sess=Depends(session)):
+    """Every archived day (runs) or week (weeks, by its Sunday), newest first: its lede and what it asked to look at."""
+    root(kind)
     if not base():
         return {"enabled": False, "runs": []}
     out = []
-    for day in _days():
-        rec = _load(day)
+    for day in _days(kind):
+        rec = _load(day, kind)
         if rec:
             out.append({"date": day, "lede": rec.get("lede", ""), "attention": rec.get("attention", []),
-                        "charts": len(rec.get("charts") or {})})
+                        "charts": len(rec.get("charts") or {}), **({"week_end": str(rec.get("week_end", ""))} if kind == "weeks" else {})})
     return {"enabled": True, "runs": out}
 
 
-@router.get("/api/digest/runs/{day}")
-def run(day: str, sess=Depends(session)):
-    rec = _load(day)
+@router.get("/api/digest/{kind}/{day}")
+def run(kind: str, day: str, sess=Depends(session)):
+    rec = _load(day, kind)
     if not rec:
-        raise HTTPException(404, "no digest that day")
-    days = _days()
+        raise HTTPException(404, "no digest that day" if kind == "runs" else "no weekly digest that week")
+    days = _days(kind)
     i = days.index(day) if day in days else -1
     charts = {}
     for cid, c in (rec.get("charts") or {}).items():
         if CHART_ID.match(cid):
             charts[cid] = {"title": c.get("title", ""), "data": c.get("data"),
-                           "png": f"/api/digest/runs/{day}/charts/{cid}.png"}
+                           "png": f"/api/digest/{kind}/{day}/charts/{cid}.png"}
     snaps = {}
     for sid, s in (rec.get("snaps") or {}).items():
         if SNAP_ID.match(sid):
             snaps[sid] = {"label": str(s.get("label", "")), "kind": str(s.get("kind", "")), "time": str(s.get("time", "")),
-                          "thumb": f"/api/digest/runs/{day}/snaps/{sid}.jpg", "full": f"/api/digest/runs/{day}/snaps/{sid}-full.jpg"}
-    return {"date": day, "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
+                          "thumb": f"/api/digest/{kind}/{day}/snaps/{sid}.jpg", "full": f"/api/digest/{kind}/{day}/snaps/{sid}-full.jpg"}
+    return {"date": day, "kind": kind, "week_end": rec.get("week_end") if kind == "weeks" else None,
+            "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
             "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts, "snaps": snaps,
-            "pdf": os.path.isfile(os.path.join(base(), day, "digest.pdf")),
+            "pdf": os.path.isfile(os.path.join(root(kind), day, "digest.pdf")),
             "newer": days[i - 1] if i > 0 else None, "older": days[i + 1] if 0 <= i < len(days) - 1 else None}
 
 
-@router.get("/api/digest/runs/{day}/charts/{name}")
-def chart_png(day: str, name: str, sess=Depends(session)):
+@router.get("/api/digest/{kind}/{day}/charts/{name}")
+def chart_png(kind: str, day: str, name: str, sess=Depends(session)):
     cid = name[:-4] if name.endswith(".png") else ""
     if not base() or not DATE.match(day) or not CHART_ID.match(cid):
         raise HTTPException(404, "not found")
-    path = os.path.join(base(), day, "charts", f"{cid}.png")
+    path = os.path.join(root(kind), day, "charts", f"{cid}.png")
     if not os.path.isfile(path):
         raise HTTPException(404, "not found")
     # An archived day's picture never changes once written (a rerun the same day rewrites it: an hour is short enough)
     return FileResponse(path, media_type="image/png", headers={"Cache-Control": "private, max-age=3600"})
 
 
-@router.get("/api/digest/runs/{day}/snaps/{name}")
-def snap_jpg(day: str, name: str, sess=Depends(session)):
+@router.get("/api/digest/{kind}/{day}/snaps/{name}")
+def snap_jpg(kind: str, day: str, name: str, sess=Depends(session)):
     """A camera picture the digest placed (signed in only, like the rest of the archive)."""
     if not base() or not DATE.match(day) or not SNAP_FILE.match(name):
         raise HTTPException(404, "not found")
-    path = os.path.join(base(), day, "snaps", name)
+    path = os.path.join(root(kind), day, "snaps", name)
     if not os.path.isfile(path):
         raise HTTPException(404, "not found")
     return FileResponse(path, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
-def _inline(day: str, page: str) -> str:
+def _inline(day: str, page: str, kind: str = "runs") -> str:
     """The email's cid: pictures as data: URLs, from the day's own folder; an unknown one is left out."""
     def one(m):
         snap, name = m.group(1), m.group(2)
-        path = os.path.join(base(), day, "snaps", f"{name}.jpg") if snap else os.path.join(base(), day, "charts", f"{name}.png")
+        path = os.path.join(root(kind), day, "snaps", f"{name}.jpg") if snap else os.path.join(root(kind), day, "charts", f"{name}.png")
         try:
             with open(path, "rb") as f:
                 data = base64.b64encode(f.read()).decode()
@@ -228,14 +240,15 @@ def _inline(day: str, page: str) -> str:
     return CID.sub(one, page)
 
 
-@router.get("/api/digest/runs/{day}/download.html")
-def download(day: str, for_print: int = Query(0, alias="print"), sess=Depends(session)):
+@router.get("/api/digest/{kind}/{day}/download.html")
+def download(kind: str, day: str, for_print: int = Query(0, alias="print"), sess=Depends(session)):
     """The day's digest as one HTML file (the email, pictures included): a download, or a print view for a PDF."""
     if not base() or not DATE.match(day):
         raise HTTPException(404, "not found")
+    name = f"home-digest-{day}" if kind == "runs" else f"weekly-home-digest-{day}"
     try:
-        with open(os.path.join(base(), day, "email.html")) as f:
-            page = _inline(day, f.read())
+        with open(os.path.join(root(kind), day, "email.html")) as f:
+            page = _inline(day, f.read(), kind)
     except OSError:
         raise HTTPException(404, "no digest that day")
     nonce = secrets.token_urlsafe(16)
@@ -245,20 +258,20 @@ def download(day: str, for_print: int = Query(0, alias="print"), sess=Depends(se
     if for_print:
         js = f'<script nonce="{nonce}">addEventListener("load", () => setTimeout(() => print(), 300))</script>'
         page = page.replace("</body>", js + "</body>") if "</body>" in page else page + js
-        title = f"<title>Home digest {day}</title>"
+        title = f"<title>{'Home digest' if kind == 'runs' else 'Weekly home digest'} {day}</title>"
         page = page.replace("<head>", "<head>" + title, 1) if "<head>" in page and "<title>" not in page else page
     else:
-        headers["Content-Disposition"] = f'attachment; filename="home-digest-{day}.html"'
+        headers["Content-Disposition"] = f'attachment; filename="{name}.html"'
     return HTMLResponse(page, headers=headers)
 
 
-@router.get("/api/digest/runs/{day}/download.pdf")
-def download_pdf(day: str, sess=Depends(session)):
+@router.get("/api/digest/{kind}/{day}/download.pdf")
+def download_pdf(kind: str, day: str, sess=Depends(session)):
     """The day's digest as a PDF (the digest renders it from the email), downloaded."""
     if not base() or not DATE.match(day):
         raise HTTPException(404, "not found")
-    path = os.path.join(base(), day, "digest.pdf")
+    path = os.path.join(root(kind), day, "digest.pdf")
     if not os.path.isfile(path):
         raise HTTPException(404, "no PDF that day")
-    return FileResponse(path, media_type="application/pdf", filename=f"home-digest-{day}.pdf",
+    return FileResponse(path, media_type="application/pdf", filename=f"{'home-digest' if kind == 'runs' else 'weekly-home-digest'}-{day}.pdf",
                         headers={"Cache-Control": "private, no-store"})

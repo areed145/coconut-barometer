@@ -64,7 +64,7 @@ class DigestArchiveTest(unittest.TestCase):
 
     def test_days_newest_first(self):
         self.login()
-        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": True, "latest": "2026-12-04", "count": 2})
+        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": True, "latest": "2026-12-04", "count": 2, "weeks": 0})
         runs = self.c.get("/api/digest/runs").json()["runs"]
         self.assertEqual([r["date"] for r in runs], ["2026-12-04", "2026-12-03"])
         self.assertEqual(runs[0]["attention"], ["Door"])
@@ -183,3 +183,38 @@ class DigestPdfTest(DigestArchiveTest):
         self.assertTrue(self.c.get("/api/digest/runs/2026-12-04").json()["pdf"])
         self.assertFalse(self.c.get("/api/digest/runs/2026-12-03").json()["pdf"])
         self.assertEqual(self.c.get("/api/digest/runs/2026-12-03/download.pdf").status_code, 404)
+
+
+class DigestWeeklyTest(DigestArchiveTest):
+    def test_weekly(self):
+        """The weekly digests (DIGEST_DIR/weekly/<Sunday>/) through the same routes under /api/digest/weeks/; the days'
+        list never shows the weekly folder, and an unknown kind is a 404."""
+        weekly = os.path.join(self.root, "weekly")
+        day(weekly, "2026-11-22")
+        day(weekly, "2026-11-29")
+        rec = json.load(open(os.path.join(weekly, "2026-11-29", "digest.json")))
+        rec["week_end"] = "2026-12-05"
+        json.dump(rec, open(os.path.join(weekly, "2026-11-29", "digest.json"), "w"))
+        open(os.path.join(weekly, "2026-11-29", "digest.pdf"), "wb").write(b"%PDF-1.7 week")
+        open(os.path.join(weekly, "2026-11-29", "email.html"), "w").write('<html><head></head><body><img src="cid:activity@digest"></body></html>')
+        for url in ("/api/digest/weeks", "/api/digest/weeks/2026-11-29", "/api/digest/weeks/2026-11-29/download.pdf"):
+            self.assertEqual(self.c.get(url).status_code, 401, url)
+        self.login()
+        self.assertEqual(self.c.get("/api/digest/glance").json()["weeks"], 2)
+        self.assertEqual([r["date"] for r in self.c.get("/api/digest/runs").json()["runs"]], ["2026-12-04", "2026-12-03"])
+        weeks = self.c.get("/api/digest/weeks").json()["runs"]
+        self.assertEqual([(r["date"], r["week_end"]) for r in weeks], [("2026-11-29", "2026-12-05"), ("2026-11-22", "")])
+        w = self.c.get("/api/digest/weeks/2026-11-29").json()
+        self.assertEqual((w["kind"], w["week_end"], w["older"], w["newer"], w["pdf"]), ("weeks", "2026-12-05", "2026-11-22", None, True))
+        self.assertEqual(w["charts"]["activity"]["png"], "/api/digest/weeks/2026-11-29/charts/activity.png")
+        self.assertNotIn("script", json.dumps(w["nodes"]))
+        self.assertEqual(self.c.get(w["charts"]["activity"]["png"]).content, PNG)
+        r = self.c.get("/api/digest/weeks/2026-11-29/download.pdf")
+        self.assertEqual((r.status_code, r.content), (200, b"%PDF-1.7 week"))
+        self.assertIn("weekly-home-digest-2026-11-29.pdf", r.headers["content-disposition"])
+        h = self.c.get("/api/digest/weeks/2026-11-29/download.html")
+        self.assertIn("data:image/png;base64,", h.text)
+        self.assertIn('filename="weekly-home-digest-2026-11-29.html"', h.headers["content-disposition"])
+        for bad in ("/api/digest/weeks/2026-12-04", "/api/digest/weeks/2026-11-22/download.pdf", "/api/digest/months",
+                    "/api/digest/other/2026-12-04", "/api/digest/weekly/2026-11-29", "/api/digest/runs/weekly"):
+            self.assertEqual(self.c.get(bad).status_code, 404, bad)
