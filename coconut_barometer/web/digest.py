@@ -4,8 +4,10 @@ The homelab repo's digest (web/digest/digest.py, on the same machine as this app
 as <DIGEST_DIR>/YYYY-MM-DD/: digest.json (the digest as an HTML fragment, its lede and "Needs attention" items, its
 charts' titles and, for charts over time, their data), charts/<id>.png. Set DIGEST_DIR (read-only mount) and this
 serves them to the Digest page; without it the page says it isn't set up and the tab stays hidden. The weekly digest
-(web/digest/weekly.py, Sundays) archives the same files under <DIGEST_DIR>/weekly/<the week's Sunday>/: the same
-routes serve it under /api/digest/weeks/ instead of /api/digest/runs/.
+(web/digest/weekly.py, Sundays) archives the same files under <DIGEST_DIR>/weekly/<the week's Sunday>/, and the evening
+weather report (web/digest/weather.py, 8 pm) under <DIGEST_DIR>/weather/<the day>/: the same routes serve them under
+/api/digest/weeks/ and /api/digest/weather/ instead of /api/digest/runs/. All three share one look (the homelab
+repo's web/digest/report.py: this site's colors, DM Sans and logo).
 
 The fragment was written by a model, so it never reaches the page as HTML: it's parsed here into a tree of allowed
 tags (headings, paragraphs, lists, tables, links, emphasis), each with only the attributes it may have; everything
@@ -13,8 +15,9 @@ else is dropped, keeping its text. The page draws that tree with Preact. A <div 
 node: the interactive chart where there's data for one, else the picture. A <div data-snaps="s1 s4"> becomes a row
 of the cameras' pictures the digest placed (snaps/<id>.jpg and <id>-full.jpg beside digest.json).
 
-A day also downloads as one file, to keep or send: the email as sent (email.html) with its pictures inlined, or as a
-PDF (digest.pdf, which the digest renders from the same email). The HTML is the model's, so it's served as a download
+A day also downloads as one file, to keep or send: the full report (report.html; a day archived before the short
+emails: email.html, which was the whole digest then) with its pictures inlined, or as a PDF (digest.pdf, printed from
+that page). The HTML is the model's, so it's served as a download
 (or, ?print=1, in a sandbox: its own origin, no scripts but the one that opens the print dialog, pictures only from
 itself).
 """
@@ -42,9 +45,12 @@ CID = re.compile(r"cid:(snap-)?([A-Za-z0-9_]{1,40})@digest")   # the email's pic
 TAGS = {"h1", "h2", "h3", "h4", "p", "ul", "ol", "li", "strong", "b", "em", "i", "small", "code", "br", "a", "div", "span",
         "table", "thead", "tbody", "tr", "th", "td"}
 VOID = {"br"}
-CLASSES = {"attention", "lede", "t"}           # the digest's own: the attention box, the opening lines, small tables
+CLASSES = {"attention", "lede", "t", "stats", "stat", "stat-k", "stat-v", "stat-n"}   # the attention box, the opening lines,
+#                                                small tables, the weather report's number tiles (stats)
 _cache: dict[str, tuple[float, dict]] = {}     # digest.json's path -> (mtime, it): the list reads every day's
-KINDS = {"runs": "", "weeks": "weekly"}         # the URL's word -> the folder under DIGEST_DIR: days, and the weeklies
+KINDS = {"runs": "", "weeks": "weekly", "weather": "weather"}   # the URL's word -> the folder under DIGEST_DIR
+TITLES = {"runs": "Home digest", "weeks": "Weekly home digest", "weather": "Weather report"}
+FILES = {"runs": "home-digest", "weeks": "weekly-home-digest", "weather": "weather-report"}
 
 
 def base() -> str:
@@ -161,7 +167,8 @@ def glance(sess=Depends(viewer)):
     if not sess or not base():
         return {"enabled": False}
     days = _days()
-    return {"enabled": True, "latest": days[0] if days else None, "count": len(days), "weeks": len(_days("weeks"))}
+    return {"enabled": True, "latest": days[0] if days else None, "count": len(days), "weeks": len(_days("weeks")),
+            "weather": len(_days("weather"))}
 
 
 @router.get("/api/digest/{kind}")
@@ -183,7 +190,7 @@ def runs(kind: str, sess=Depends(session)):
 def run(kind: str, day: str, sess=Depends(session)):
     rec = _load(day, kind)
     if not rec:
-        raise HTTPException(404, "no digest that day" if kind == "runs" else "no weekly digest that week")
+        raise HTTPException(404, {"runs": "no digest that day", "weeks": "no weekly digest that week"}.get(kind, "no weather report that day"))
     days = _days(kind)
     i = days.index(day) if day in days else -1
     charts = {}
@@ -199,6 +206,7 @@ def run(kind: str, day: str, sess=Depends(session)):
     return {"date": day, "kind": kind, "week_end": rec.get("week_end") if kind == "weeks" else None,
             "generated": rec.get("generated"), "window": rec.get("window"), "lede": rec.get("lede", ""),
             "attention": rec.get("attention", []), "nodes": to_nodes(rec.get("body", "")), "charts": charts, "snaps": snaps,
+            "title": TITLES[kind],
             "pdf": os.path.isfile(os.path.join(root(kind), day, "digest.pdf")),
             "newer": days[i - 1] if i > 0 else None, "older": days[i + 1] if 0 <= i < len(days) - 1 else None}
 
@@ -242,23 +250,28 @@ def _inline(day: str, page: str, kind: str = "runs") -> str:
 
 @router.get("/api/digest/{kind}/{day}/download.html")
 def download(kind: str, day: str, for_print: int = Query(0, alias="print"), sess=Depends(session)):
-    """The day's digest as one HTML file (the email, pictures included): a download, or a print view for a PDF."""
+    """The day's report as one HTML file (the full page, pictures included): a download, or a print view for a PDF."""
     if not base() or not DATE.match(day):
         raise HTTPException(404, "not found")
-    name = f"home-digest-{day}" if kind == "runs" else f"weekly-home-digest-{day}"
-    try:
-        with open(os.path.join(root(kind), day, "email.html")) as f:
-            page = _inline(day, f.read(), kind)
-    except OSError:
+    name = f"{FILES[kind]}-{day}"
+    page = None
+    for file in ("report.html", "email.html"):      # the full page; before it, the email was the whole digest
+        try:
+            with open(os.path.join(root(kind), day, file)) as f:
+                page = _inline(day, f.read(), kind)
+            break
+        except OSError:
+            continue
+    if page is None:
         raise HTTPException(404, "no digest that day")
     nonce = secrets.token_urlsafe(16)
-    csp = (f"sandbox allow-modals allow-scripts; default-src 'none'; img-src data:; style-src 'unsafe-inline'; "
+    csp = (f"sandbox allow-modals allow-scripts; default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline'; "
            f"script-src 'nonce-{nonce}'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
     headers = {"Content-Security-Policy": csp, "Cache-Control": "private, no-store"}
     if for_print:
         js = f'<script nonce="{nonce}">addEventListener("load", () => setTimeout(() => print(), 300))</script>'
         page = page.replace("</body>", js + "</body>") if "</body>" in page else page + js
-        title = f"<title>{'Home digest' if kind == 'runs' else 'Weekly home digest'} {day}</title>"
+        title = f"<title>{TITLES[kind]} {day}</title>"
         page = page.replace("<head>", "<head>" + title, 1) if "<head>" in page and "<title>" not in page else page
     else:
         headers["Content-Disposition"] = f'attachment; filename="{name}.html"'
@@ -267,11 +280,11 @@ def download(kind: str, day: str, for_print: int = Query(0, alias="print"), sess
 
 @router.get("/api/digest/{kind}/{day}/download.pdf")
 def download_pdf(kind: str, day: str, sess=Depends(session)):
-    """The day's digest as a PDF (the digest renders it from the email), downloaded."""
+    """The day's report as a PDF (printed from the full page when it was archived), downloaded."""
     if not base() or not DATE.match(day):
         raise HTTPException(404, "not found")
     path = os.path.join(root(kind), day, "digest.pdf")
     if not os.path.isfile(path):
         raise HTTPException(404, "no PDF that day")
-    return FileResponse(path, media_type="application/pdf", filename=f"{'home-digest' if kind == 'runs' else 'weekly-home-digest'}-{day}.pdf",
+    return FileResponse(path, media_type="application/pdf", filename=f"{FILES[kind]}-{day}.pdf",
                         headers={"Cache-Control": "private, no-store"})
