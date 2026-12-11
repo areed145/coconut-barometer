@@ -64,7 +64,7 @@ class DigestArchiveTest(unittest.TestCase):
 
     def test_days_newest_first(self):
         self.login()
-        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": True, "latest": "2026-12-04", "count": 2, "weeks": 0})
+        self.assertEqual(self.c.get("/api/digest/glance").json(), {"enabled": True, "latest": "2026-12-04", "count": 2, "weeks": 0, "weather": 0})
         runs = self.c.get("/api/digest/runs").json()["runs"]
         self.assertEqual([r["date"] for r in runs], ["2026-12-04", "2026-12-03"])
         self.assertEqual(runs[0]["attention"], ["Door"])
@@ -218,3 +218,37 @@ class DigestWeeklyTest(DigestArchiveTest):
         for bad in ("/api/digest/weeks/2026-12-04", "/api/digest/weeks/2026-11-22/download.pdf", "/api/digest/months",
                     "/api/digest/other/2026-12-04", "/api/digest/weekly/2026-11-29", "/api/digest/runs/weekly"):
             self.assertEqual(self.c.get(bad).status_code, 404, bad)
+
+
+class DigestWeatherTest(DigestArchiveTest):
+    def test_weather(self):
+        """The evening weather reports (DIGEST_DIR/weather/<day>/) under /api/digest/weather/: the number tiles (stats) survive
+        as allowed classes, the rose is a chart like any other, and the full page (report.html) is what downloads,
+        before the email beside it."""
+        wx = os.path.join(self.root, "weather")
+        body = ('<h1>Weather report</h1><div class="stats"><div class="stat"><div class="stat-k">Rain</div>'
+                '<div class="stat-v">0.37 in</div><div class="stat-n">dry</div></div></div><div data-chart="rose"></div>')
+        day(wx, "2026-12-10", body=body, charts={"rose": {"title": "Wind rose", "png": "charts/rose.png",
+                                                          "data": {"x": "rose", "petals": [], "buckets": [], "calm": 0}}})
+        open(os.path.join(wx, "2026-12-10", "email.html"), "w").write("<html><body>the short email</body></html>")
+        open(os.path.join(wx, "2026-12-10", "report.html"), "w").write(
+            '<html><head></head><body>the full page<img src="cid:rose@digest"></body></html>')
+        self.assertEqual(self.c.get("/api/digest/weather").status_code, 401)
+        self.login()
+        self.assertEqual(self.c.get("/api/digest/glance").json()["weather"], 1)
+        self.assertEqual([r["date"] for r in self.c.get("/api/digest/runs").json()["runs"]], ["2026-12-04", "2026-12-03"])
+        w = self.c.get("/api/digest/weather/2026-12-10").json()
+        self.assertEqual((w["kind"], w["title"]), ("weather", "Weather report"))
+        tiles = json.dumps(w["nodes"])
+        for cls in ('"stats"', '"stat"', '"stat-k"', '"stat-v"', '"stat-n"'):
+            self.assertIn(cls, tiles)
+        self.assertIn({"chart": "rose"}, w["nodes"])
+        self.assertEqual(w["charts"]["rose"]["data"]["x"], "rose")
+        h = self.c.get("/api/digest/weather/2026-12-10/download.html")
+        self.assertIn("the full page", h.text)
+        self.assertIn("data:image/png;base64,", h.text)
+        self.assertIn('filename="weather-report-2026-12-10.html"', h.headers["content-disposition"])
+        self.assertIn("font-src data:", h.headers["content-security-policy"])
+        p = self.c.get("/api/digest/weather/2026-12-10/download.html?print=1")
+        self.assertIn("<title>Weather report 2026-12-10</title>", p.text)
+        self.assertEqual(self.c.get("/api/digest/weather/2026-12-09").status_code, 404)

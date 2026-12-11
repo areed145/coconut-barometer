@@ -208,6 +208,8 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   else if (tab === "grafana") page = html`<${GrafanaPage} uid=${route[1]} />`;
   else if (tab === "digest") page = route[1] === "week"     // #/digest/week[/<Sunday>]: the weekly digests
     ? html`<${DigestPage} week=${true} date=${route[2]} chart=${route.params.chart} snap=${route.params.snap} />`
+    : route[1] === "weather"                                // #/digest/weather[/<day>]: the evening weather reports
+    ? html`<${DigestPage} weather=${true} date=${route[2]} chart=${route.params.chart} snap=${route.params.snap} />`
     : html`<${DigestPage} date=${route[1]} chart=${route.params.chart} snap=${route.params.snap} />`;
   else if (tab === "music") page = MUSIC_MOVED[route[1]] ? null : route[1] === "stats" ? html`<${MusicStats} />`
     : route[1] === "artists" ? html`<${MusicArtists} params=${route.params} />` : html`<${MusicRecent} />`;
