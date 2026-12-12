@@ -5,7 +5,9 @@
 // ones without a time axis), and the picture only for an older digest saved before those had data. The cameras'
 // pictures the digest placed show as a grid (#/digest/<day>?snap=<id> from the email scrolls to one). HTML and PDF
 // download the day as the email, pictures included (a day saved before PDFs: Print, the browser's print dialog).
-// Daily | Weekly switches to the weekly digests (Sundays; #/digest/week/<the week's Sunday>), listed by week.
+// Daily | Weekly | Weather switches to the weekly digests (Sundays; #/digest/week/<the week's Sunday>), listed by week,
+// or the evening weather reports (#/digest/weather/<day>), on the same calendar as the dailies. All three share one look
+// (the homelab repo's web/digest/report.py), and HTML and PDF download the full report.
 // The digest comes as a tree of allowed tags from the server, never as HTML, and is drawn here with Preact.
 import uPlot from "../vendor/uPlot.esm.js";
 import { html, useState, useEffect, useRef, api, useThemeTick } from "./lib.js";
@@ -21,24 +23,28 @@ const weekSpan = (d, end) => {                         // "Nov 29 – Dec 5"
   const md = { month: "short", day: "numeric" };
   return `${a.toLocaleDateString(undefined, md)} – ${b.toLocaleDateString(undefined, a.getMonth() === b.getMonth() ? { day: "numeric" } : md)}`;
 };
-const href = (kind, d) => (kind === "weeks" ? `#/digest/week/${d}` : `#/digest/${d}`);
+const href = (kind, d) => (kind === "weeks" ? `#/digest/week/${d}` : kind === "weather" ? `#/digest/weather/${d}` : `#/digest/${d}`);
+const EMPTY = { runs: "No digests yet. The first arrives after the next morning's run.",
+  weeks: "No weekly digests yet. The first arrives on Sunday morning.", weather: "No weather reports yet. The first arrives at 8 pm." };
+const MISSING = { runs: "No digest that day.", weeks: "No weekly digest that week.", weather: "No weather report that day." };
+const FILE = { runs: "home-digest", weeks: "weekly-home-digest", weather: "weather-report" };
 
-export function DigestPage({ date, week, chart, snap }) {
-  const kind = week ? "weeks" : "runs";
+export function DigestPage({ date, week, weather, chart, snap }) {
+  const kind = week ? "weeks" : weather ? "weather" : "runs";
   const [list, setList] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => { setList(null); setError(null); api(`/api/digest/${kind}`).then(setList).catch((e) => setError(e.message)); }, [kind]);
-  const tabs = html`<nav class="digest-kinds" aria-label="Daily or weekly digests">
+  const tabs = html`<nav class="digest-kinds" aria-label="Daily or weekly digests, or the weather reports">
     <a href="#/digest" class=${kind === "runs" ? "on" : ""}>Daily</a><a href="#/digest/week" class=${kind === "weeks" ? "on" : ""}>Weekly</a>
+    <a href="#/digest/weather" class=${kind === "weather" ? "on" : ""}>Weather</a>
   </nav>`;
   if (error) return html`${tabs}<div class="empty">The digests couldn't load: ${error}</div>`;
   if (!list) return html`${tabs}<div class="boot">Loading…</div>`;
   if (!list.enabled) return html`<div class="empty">The digest archive isn't set up on this server.</div>`;
-  if (!list.runs.length) return html`${tabs}<div class="empty">${kind === "weeks"
-    ? "No weekly digests yet. The first arrives on Sunday morning." : "No digests yet. The first arrives after the next morning's run."}</div>`;
+  if (!list.runs.length) return html`${tabs}<div class="empty">${EMPTY[kind]}</div>`;
   const shown = date || list.runs[0].date;              // #/digest (or #/digest/week) opens the newest
   return html`${tabs}<div class="digest-wrap">
-    ${kind === "weeks" ? html`<${Weeks} runs=${list.runs} selected=${shown} />` : html`<${Calendar} runs=${list.runs} selected=${shown} />`}
+    ${kind === "weeks" ? html`<${Weeks} runs=${list.runs} selected=${shown} />` : html`<${Calendar} kind=${kind} runs=${list.runs} selected=${shown} />`}
     <div class="digest-main"><${Day} kind=${kind} date=${shown} chart=${chart} snap=${snap} /></div>
   </div>`;
 }
@@ -55,7 +61,7 @@ function Weeks({ runs, selected }) {
 }
 
 // A month at a time: a day with a digest is a link, marked with how many things it asked you to look at.
-function Calendar({ runs, selected }) {
+function Calendar({ kind = "runs", runs, selected }) {
   const byDay = Object.fromEntries(runs.map((r) => [r.date, r]));
   const [month, setMonth] = useState(selected.slice(0, 7));
   useEffect(() => { setMonth(selected.slice(0, 7)); }, [selected]);
@@ -80,13 +86,14 @@ function Calendar({ runs, selected }) {
         if (!d) return html`<span key=${"b" + i}></span>`;
         const r = byDay[d], n = +d.slice(8);
         const cls = ["digest-cal-day", r ? "has" : "", d === selected ? "on" : "", d === today ? "today" : ""].join(" ");
-        return r ? html`<a key=${d} class=${cls} href=${`#/digest/${d}`} title=${r.lede}>
+        return r ? html`<a key=${d} class=${cls} href=${href(kind, d)} title=${r.lede}>
             ${n}${r.attention.length ? html`<i class="digest-cal-flag">${r.attention.length}</i>` : html`<i class="digest-cal-dot"></i>`}</a>`
           : html`<span key=${d} class=${cls}>${n}</span>`;
       })}
     </div>
-    <p class="digest-cal-key muted"><i class="digest-cal-dot"></i> a digest <i class="digest-cal-flag">2</i> things to look at</p>
-    ${!months.has(month) && html`<p class="muted digest-cal-key">No digests this month.</p>`}
+    ${kind === "weather" ? html`<p class="digest-cal-key muted"><i class="digest-cal-dot"></i> a report</p>`
+      : html`<p class="digest-cal-key muted"><i class="digest-cal-dot"></i> a digest <i class="digest-cal-flag">2</i> things to look at</p>`}
+    ${!months.has(month) && html`<p class="muted digest-cal-key">${kind === "weather" ? "No reports this month." : "No digests this month."}</p>`}
   </aside>`;
 }
 
@@ -96,7 +103,7 @@ function Day({ kind = "runs", date, chart, snap }) {
   const weekly = kind === "weeks";
   useEffect(() => {
     setD(null); setError(null);
-    api(`/api/digest/${kind}/${date}`).then(setD).catch((e) => setError(e.status === 404 ? (weekly ? "No weekly digest that week." : "No digest that day.") : e.message));
+    api(`/api/digest/${kind}/${date}`).then(setD).catch((e) => setError(e.status === 404 ? MISSING[kind] : e.message));
   }, [kind, date]);
   useEffect(() => {                                   // opened from a chart or picture in the email: go to it
     if (!d || !(chart || snap)) return;
@@ -110,11 +117,12 @@ function Day({ kind = "runs", date, chart, snap }) {
   </nav>`;
   if (error) return html`${nav}<div class="empty">${error}</div>`;
   if (!d) return html`${nav}<div class="boot">Loading…</div>`;
-  const file = weekly ? "weekly-home-digest" : "home-digest";
+  const file = FILE[kind];
   return html`${nav}<article class="digest">
-    <p class="muted digest-when"><span>${weekly ? `Week of ${longDate(d.date)}` : longDate(d.date)}${d.window ? ` · ${d.window}` : ""}</span>
+    <p class="muted digest-when"><span>${weekly ? `Week of ${longDate(d.date)}` : kind === "weather" ? (d.window || longDate(d.date))
+        : longDate(d.date)}${d.window && kind !== "weather" ? ` · ${d.window}` : ""}</span>
       <span class="digest-dl">
-        <a href=${`/api/digest/${kind}/${d.date}/download.html`} download=${`${file}-${d.date}.html`} title="Download as one HTML file (pictures included)">HTML</a>
+        <a href=${`/api/digest/${kind}/${d.date}/download.html`} download=${`${file}-${d.date}.html`} title="Download the full report as one HTML file (pictures included)">HTML</a>
         ${d.pdf ? html`<a href=${`/api/digest/${kind}/${d.date}/download.pdf`} download=${`${file}-${d.date}.pdf`} title="Download as a PDF">PDF</a>`
           : html`<a href=${`/api/digest/${kind}/${d.date}/download.html?print=1`} target="_blank" rel="noopener" title="No PDF saved that day: opens the print dialog (Save as PDF)">Print</a>`}
       </span></p>

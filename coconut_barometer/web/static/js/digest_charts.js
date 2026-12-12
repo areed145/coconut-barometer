@@ -1,5 +1,5 @@
 // The digest's charts that aren't over a time or hour axis (charts.py in the homelab repo: heat, range, timeline,
-// bars, scatter), drawn as SVG to sit beside the uPlot ones: the same theme colours, recessive grid, axis text in
+// bars, scatter; and the weather report's rose, weather.py), drawn as SVG to sit beside the uPlot ones: the same theme colours, recessive grid, axis text in
 // --muted, and a hover readout for every mark. Series colours come with the data (the site's chart palette).
 import { html, useState, useEffect, useRef } from "./lib.js";
 
@@ -84,18 +84,26 @@ function Heat({ d }) {
 }
 
 // ---------------------------------------------------------------- range: today (dot) against a usual range (bar)
+// One scale for all rows; or, when the rows carry their own unit (the weather report: °F, %, mph, in), each row on its
+// own scale across the same width, its value written at the end (r.text, as the report wrote it) instead of an axis.
 function Range({ d, crit }) {
+  const own = d.rows.some((r) => r.unit != null);
   const all = d.rows.flatMap((r) => [r.min, r.max, r.today]).filter((v) => v != null);
   const t = ticks(Math.min(...all), Math.max(...all));
-  const h = d.rows.length * ROW + AXIS_H + 4;
+  const h = d.rows.length * ROW + (own ? 4 : AXIS_H + 4);
   const legend = html`<${Key} color="color-mix(in oklab, #05addb 30%, var(--surface-2))" label="usual range, 14 days" />
     <${Key} color="var(--muted)" label="average" /><${Key} color="#05addb" label="today" /><${Key} color=${crit} label="today, unusual" />`;
   return html`<${Frame} height=${h} legend=${legend}>${(w, show) => {
-    const lw = Math.min(LABEL_W, w * 0.34), x = (v) => lw + 8 + (w - lw - 16) * (v - t.lo) / (t.hi - t.lo), base = d.rows.length * ROW;
-    return html`<${XAxis} x0=${lw} x1=${w} y=${base} vals=${t.vals} at=${x} label=${fmt} />
+    const lw = Math.min(LABEL_W, w * 0.34), rw = own ? Math.min(96, w * 0.24) : 0;
+    const scale = (r) => {
+      if (!own) return (v) => lw + 8 + (w - lw - 16) * (v - t.lo) / (t.hi - t.lo);
+      const lo = Math.min(r.min, r.today), hi = Math.max(r.max, r.today), span = hi - lo || 1;
+      return (v) => lw + 8 + (w - lw - rw - 24) * (v - lo) / span;
+    };
+    return html`${!own && html`<${XAxis} x0=${lw} x1=${w} y=${d.rows.length * ROW} vals=${t.vals} at=${scale()} label=${fmt} />`}
       ${d.rows.map((r, i) => {
-        const cy = i * ROW + ROW / 2;
-        const text = `${r.label}: today ${fmt(r.today)} · usual ${fmt(r.min)}–${fmt(r.max)}, average ${fmt(r.mean)} ${d.unit}`;
+        const x = scale(r), cy = i * ROW + ROW / 2, unit = own ? r.unit : d.unit;
+        const text = `${r.label}: today ${fmt(r.today)} · usual ${fmt(r.min)}–${fmt(r.max)}, average ${fmt(r.mean)} ${unit || ""}`;
         return html`<g onMouseMove=${(e) => show(e, text)}>
           <rect x=${lw} y=${i * ROW} width=${w - lw} height=${ROW} fill="transparent" />
           <text class="dchart-label" x=${lw - 8} y=${cy + 4} text-anchor="end">${clip(r.label, 22)}</text>
@@ -103,8 +111,50 @@ function Range({ d, crit }) {
             style="fill:color-mix(in oklab, #05addb 30%, var(--surface-2))" />
           ${r.mean != null && html`<line x1=${x(r.mean)} x2=${x(r.mean)} y1=${cy - 7} y2=${cy + 7} style="stroke:var(--muted)" stroke-width="1.5" />`}
           <circle cx=${x(r.today)} cy=${cy} r="5" fill=${r.flag ? crit : "#05addb"} style="stroke:var(--surface)" stroke-width="2" />
+          ${own && html`<text class="dchart-label" x=${w - rw} y=${cy + 4} style=${r.flag ? `fill:${crit}` : ""}>${r.text || `${fmt(r.today)} ${r.unit}`}</text>`}
         </g>`;
       })}`;
+  }}<//>`;
+}
+
+// ---------------------------------------------------------------- rose: where the wind blew from, by speed
+// The windrose plugin's look (grafana/plugins/kk6gpv-windrose-panel in the homelab repo): 16 petals, each stacked by
+// speed bucket in the site gradient, calm as a disc in the middle, rings in % of the time.
+function Rose({ d }) {
+  const totals = d.petals.map((p) => p.reduce((a, b) => a + (b || 0), 0));
+  const max = Math.max(...totals, 1);
+  const step = [1, 2, 2.5, 5, 10, 20, 25, 50].find((s) => max / s <= 4);
+  const rings = Array.from({ length: Math.floor(max / step) }, (_, k) => (k + 1) * step);
+  const shares = d.buckets.map((_, b) => d.petals.reduce((a, p) => a + (p[b] || 0), 0));
+  const legend = html`${d.buckets.map((b, i) => html`<${Key} color=${b.color} label=${`${b.label} · ${Math.round(shares[i])}%`} />`)}
+    <${Key} color="var(--muted)" label=${`calm · ${Math.round(d.calm)}%`} />`;
+  const size = 300;
+  return html`<${Frame} height=${size} legend=${legend}>${(w, show, hide) => {
+    const cx = w / 2, cy = size / 2, R = size / 2 - 22, r0 = R * 0.12, k = (R - r0) / (max * 1.04);
+    const pt = (r, a) => [cx + r * Math.sin(a), cy - r * Math.cos(a)];
+    const wedge = (a, r1, r2) => {
+      const h = Math.PI / 16 * 0.86, [x1, y1] = pt(r1, a - h), [x2, y2] = pt(r2, a - h), [x3, y3] = pt(r2, a + h), [x4, y4] = pt(r1, a + h);
+      return `M${x1},${y1}L${x2},${y2}A${r2},${r2} 0 0 1 ${x3},${y3}L${x4},${y4}A${r1},${r1} 0 0 0 ${x1},${y1}z`;
+    };
+    return html`<g>
+      ${rings.map((v) => html`<circle cx=${cx} cy=${cy} r=${r0 + v * k} fill="none" class="dchart-grid" />
+        <text class="dchart-note" x=${cx + 3} y=${cy - r0 - v * k - 3}>${v}%</text>`)}
+      ${["N", "E", "S", "W"].map((l, i) => { const [x, y] = pt(R + 12, i * Math.PI / 2);
+        return html`<text class="dchart-label" x=${x} y=${y + 4} text-anchor="middle">${l}</text>`; })}
+      ${d.petals.map((p, i) => {
+        const a = i * Math.PI / 8;
+        let r = r0;
+        return p.map((v, b) => {
+          if (!v) return null;
+          const r1 = r, r2 = r + v * k;
+          r = r2;
+          return html`<path d=${wedge(a, r1, r2)} fill=${d.buckets[b].color} style="stroke:var(--surface)" stroke-width="0.8"
+            class="dchart-hit" onMouseMove=${(e) => show(e, `From ${d.dirs[i]}: ${d.buckets[b].label}, ${fmt(v)}% of the time (${fmt(totals[i])}% in all)`)}
+            onMouseLeave=${hide} />`;
+        });
+      })}
+      <circle cx=${cx} cy=${cy} r=${r0} style="fill:var(--surface-2)" />
+    </g>`;
   }}<//>`;
 }
 
@@ -186,7 +236,8 @@ export function DigestSvgChart({ spec }) {
     case "timeline": return html`<${Timeline} d=${spec} />`;
     case "bars": return html`<${Bars} d=${spec} />`;
     case "scatter": return html`<${Scatter} d=${spec} />`;
+    case "rose": return html`<${Rose} d=${spec} />`;
     default: return null;
   }
 }
-export const SVG_KINDS = ["heat", "range", "timeline", "bars", "scatter"];
+export const SVG_KINDS = ["heat", "range", "timeline", "bars", "scatter", "rose"];
