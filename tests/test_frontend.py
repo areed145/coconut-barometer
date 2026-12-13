@@ -626,7 +626,7 @@ class FrontendTest(unittest.TestCase):
         self.assertNotRegex(home, r"\.(lat|lon)\b")                              # no station or beacon positions
         # The Radar card (#77): after Weather, public (the Radar page shows the stations too), with alt text; then
         # APRS and the Music card's slideshow of covers, also public
-        self.assertIn('<${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}', home)
+        self.assertIn('<${WeatherCard} /><${RadarCard} /><${AprsCard} /><${AdsbCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}', home)
         self.assertIn('href="#/radar" title="Radar"', home)
         self.assertIn('useGlance("/api/music/glance", 120000)', home)
         # Radar is its own page; Weather → Map's old links go there

@@ -304,6 +304,10 @@ main.page { padding: var(--s4) calc(var(--gutter) + var(--safe-r)) calc(var(--s6
 .homebg.rings { right: 0; bottom: 0; width: 200px; height: 200px; }
 .homebg.rings circle { fill: none; stroke: var(--muted); stroke-width: 1.5; opacity: .3; }
 .homebg.rings .dot { fill: var(--accent); stroke: none; opacity: .45; }
+.homebg.scope { right: -70px; bottom: -70px; width: 230px; height: 230px; }
+.homebg.scope circle, .homebg.scope line { fill: none; stroke: var(--muted); stroke-width: 1; opacity: .3; vector-effect: non-scaling-stroke; }
+.homebg.scope .blip { opacity: .6; }
+.homebg.scope .dot { fill: var(--accent); stroke: none; opacity: .6; }
 /* Health (/api/status): a dot per connection, the panel on Home and Status, the Status tab's dot (pulsing while
    the worker is busy) and, for visitors, one by the logo when anything's amber or red */
 .health-dot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }

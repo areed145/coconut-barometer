@@ -39,6 +39,37 @@ def live(rt=Depends(runtime), db=Depends(store)):
             "receiver": receiver_at(rt.cfg, db), "kept": db.adsb_summary()}
 
 
+def _blip(home: dict, a: dict) -> list:
+    """[bearing°, km, track°, altitude m] of a plane from the receiver: where it is on Home's scope, without the
+    receiver's own place."""
+    r = math.radians
+    dlat, dlon = r(a["lat"] - home["lat"]), r(a["lon"] - home["lon"])
+    h = math.sin(dlat / 2) ** 2 + math.cos(r(home["lat"])) * math.cos(r(a["lat"])) * math.sin(dlon / 2) ** 2
+    km = 2 * 6371 * math.asin(math.sqrt(h))
+    y = math.sin(dlon) * math.cos(r(a["lat"]))
+    x = math.cos(r(home["lat"])) * math.sin(r(a["lat"])) - math.sin(r(home["lat"])) * math.cos(r(a["lat"])) * math.cos(dlon)
+    return [round((math.degrees(math.atan2(y, x)) + 360) % 360, 1), round(km, 1), a.get("track"), a.get("altitude")]
+
+
+@router.get("/glance")
+def glance(rt=Depends(runtime), db=Depends(store)):
+    """For Home's card: planes in the air now (each as bearing and distance from the receiver, never its place),
+    the highest, planes heard in the last 24 hours and the farthest of them."""
+    now = int(time.time())
+    snap, home = rt.adsb.snapshot(), receiver_at(rt.cfg, db)
+    air = [a for a in snap["live"] if a.get("lat") is not None]
+    out = {"units": rt.cfg["display"]["units"], "now": now, "state": snap["status"]["state"], "airborne": len(air),
+           "highest": max((a["altitude"] for a in air if a.get("altitude") is not None), default=None),
+           "planes_24h": db.adsb_planes(now - 86400, now), "farthest_24h": None, "blips": []}
+    if home:
+        out["blips"] = [_blip(home, a) for a in air]
+        far = db.adsb_farthest((home["lat"], home["lon"]), now - 86400, now, limit=1)
+        if far:
+            f = far[0]
+            out["farthest_24h"] = {"km": f["km"], "flight": f["flight"], "hex": f["hex"], "ts": f["ts"], "altitude": f["altitude"]}
+    return out
+
+
 @router.get("/track")
 def track(hex: str = Query(..., min_length=1, max_length=16), start: int | None = None, end: int | None = None,
           hours: float = Query(24, gt=0, le=24 * 3650), db=Depends(store)):
