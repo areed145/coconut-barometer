@@ -335,30 +335,34 @@ class FrontendTest(unittest.TestCase):
 
     @unittest.skipUnless(NODE, "needs Node")
     def test_adsb_overflights_are_high_level_and_straight(self):
-        """The ADS-B page's "Hide overflights": a flight held level and straight in the flight levels is passing
-        through; low, climbing or descending, turning or on the ground is local, and a plane in the air now is judged
-        on its current flight and its climb now."""
+        """The ADS-B page's "Hide overflights": a flight mostly at 10,000 ft or more, roughly level and straight is
+        passing through, whatever one stray point says; low, climbing from or descending to near the ground, circling
+        or on the ground is local, and a plane in the air now is judged on its current flight."""
         script = r"""
           const { transiting, overflights } = await import("file://%s");
-          const FT = 0.3048, line = (alt, turn = false) => Array.from({ length: 20 }, (_, i) => [
+          const FT = 0.3048, line = (alt, turn = false, ground = 0) => Array.from({ length: 20 }, (_, i) => [
             -95.5 + (turn && i >= 10 ? 20 - i : i) * 0.05, 30.4 + (turn && i >= 10 ? (i - 10) * 0.05 : 0),
-            typeof alt === "function" ? alt(i) : alt, 1000 + i * 15]);
+            typeof alt === "function" ? alt(i) : alt, 1000 + i * 15, ground]);
+          const stray = line(35000 * FT); stray[5][2] = 2000 * FT; stray[9][2] = null;      // one bad altitude, one missing
           const tracks = [{ hex: "aaa", pts: line(35000 * FT) }, { hex: "bbb", pts: line(3000 * FT) }];
           const o = overflights(tracks, [
-            { hex: "aaa", lat: 30.4, lon: -94.5, altitude: 35000 * FT, ts: 1300, vrate: 0 },
-            { hex: "ccc", lat: 30.4, lon: -94.5, altitude: 37000 * FT, ts: 1300, vrate: -8 },     // starting down
+            { hex: "aaa", lat: 30.4, lon: -94.5, altitude: 35000 * FT, ts: 1300 },
+            { hex: "bbb", lat: 30.4, lon: -94.5, altitude: 3000 * FT, ts: 1300 },
             { hex: "ddd", lat: 30.4, lon: -94.5, altitude: 37000 * FT, ts: 1300 },                // just heard
             { hex: "eee", lat: null, lon: null, altitude: 37000 * FT, ts: 1300 }]);               // no position
           console.log(JSON.stringify({
-            cruise: transiting(line(35000 * FT)), low: transiting(line(9000 * FT)),
-            descending: transiting(line((i) => (36000 - i * 500) * FT)), turning: transiting(line(25000 * FT, true)),
-            ground: transiting(line(null)), one: transiting([[-95.5, 30.4, 30000 * FT, 1]]), none: transiting([]),
+            cruise: transiting(line(35000 * FT)), stray: transiting(stray), low: transiting(line(9000 * FT)),
+            stepping: transiting(line((i) => (24000 - i * 400) * FT)),       // 24,000 to 16,400 ft: far from landing
+            landing: transiting(line((i) => (24000 - i * 1200) * FT)),       // down to 1,200 ft
+            turning: transiting(line(25000 * FT, true)), ground: transiting(line(null, false, 1)),
+            noalt: transiting(line(null)), one: transiting([[-95.5, 30.4, 30000 * FT, 1, 0]]), none: transiting([]),
             paths: [...o.paths].map((p) => p.hex), hexes: [...o.hexes] }));
         """ % os.path.join(STATIC, "js", "adsb_transit.js")
         r = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), {"cruise": True, "low": False, "descending": False, "turning": False, "ground": False,
-                                                "one": True, "none": False, "paths": ["aaa"], "hexes": ["aaa", "ddd"]})
+        self.assertEqual(json.loads(r.stdout), {"cruise": True, "stray": True, "low": False, "stepping": True, "landing": False,
+                                                "turning": False, "ground": False, "noalt": False, "one": True, "none": False,
+                                                "paths": ["aaa"], "hexes": ["aaa", "ddd"]})
 
     @unittest.skipUnless(NODE, "needs Node")
     def test_lightning_merges_only_whats_new(self):

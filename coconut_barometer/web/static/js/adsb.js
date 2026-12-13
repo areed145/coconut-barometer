@@ -169,7 +169,7 @@ export function Adsb() {
         <select aria-label="Grid cell" value=${cell} onChange=${(e) => setCell(e.target.value)}>
           ${CELLS.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
         </select></label>`}
-      ${(view !== "cells" || period === "live") && html`<label class="muted small" title="Planes that stayed above 18,000 ft, level and straight the whole time they were heard: airliners crossing between other cities">
+      ${(view !== "cells" || period === "live") && html`<label class="muted small" title="Flights that stayed high (most of their points at 10,000 ft or more), roughly level and straight: airliners crossing the area or stepping down far from it">
         <input type="checkbox" checked=${hide} onChange=${(e) => hideThrough(e.target.checked)} /> Hide overflights
         ${hide && html` (${num(period === "live" ? through.hexes.size : through.paths.size)} hidden)`}</label>`}
     </div>

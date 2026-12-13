@@ -59,7 +59,7 @@ export function paths(data) {
         if (cur && cur.pts.length > 1) out.push(cur);
         cur = { hex: t.hex, flight: t.flight, pts: [] };
       }
-      cur.pts.push([lon, lat, ground ? null : alt, ts]);
+      cur.pts.push([lon, lat, ground ? null : alt, ts, ground ? 1 : 0]);
       prev = ts;
     }
     if (cur && cur.pts.length > 1) out.push(cur);
@@ -100,7 +100,7 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
     const out = [];
     for (const [hex, a] of now) {
       const p = last.get(hex);
-      if (p && a.ts - p.pts[p.pts.length - 1][3] < 600) out.push({ ...p, pts: [...p.pts, [a.lon, a.lat, a.ground ? null : a.altitude, a.ts]] });
+      if (p && a.ts - p.pts[p.pts.length - 1][3] < 600) out.push({ ...p, pts: [...p.pts, [a.lon, a.lat, a.ground ? null : a.altitude, a.ts, a.ground ? 1 : 0]] });
     }
     return out;
   }, [liveOnly, tracks, live]);
