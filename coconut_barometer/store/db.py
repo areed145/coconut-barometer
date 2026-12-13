@@ -49,6 +49,7 @@ CREATE TABLE IF NOT EXISTS qc_fronts (valid BIGINT PRIMARY KEY, analysis TEXT);
 CREATE TABLE IF NOT EXISTS qc_flags (device_id BIGINT, suite TEXT, start BIGINT, "end" BIGINT, what TEXT);
 CREATE TABLE IF NOT EXISTS qc_runs (device_id BIGINT, suite TEXT, run_at BIGINT, start BIGINT, "end" BIGINT, status TEXT, metrics TEXT, PRIMARY KEY (device_id, suite, run_at));
 CREATE TABLE IF NOT EXISTS aprs_positions (callsign TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, speed DOUBLE, course DOUBLE, symbol TEXT, comment TEXT, path TEXT, raw TEXT, PRIMARY KEY (callsign, ts));
+CREATE TABLE IF NOT EXISTS adsb_positions (hex TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, ground BOOLEAN, speed DOUBLE, track DOUBLE, vrate DOUBLE, flight TEXT, squawk TEXT, category TEXT, rssi DOUBLE, PRIMARY KEY (hex, ts));
 CREATE TABLE IF NOT EXISTS aprs_igate (igate TEXT, callsign TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, direct BOOLEAN, format TEXT, path TEXT, raw TEXT, altitude DOUBLE, symbol TEXT, comment TEXT, tocall TEXT);
 CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT, created_at BIGINT, updated_at BIGINT);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, username TEXT, csrf TEXT, created_at BIGINT, expires_at BIGINT, last_seen BIGINT, ip TEXT, user_agent TEXT);
@@ -374,7 +375,7 @@ class Connection:
         self.raw.close()
 
 
-SCHEMA_VERSION = 20
+SCHEMA_VERSION = 21
 
 
 def is_sqlite_file(path) -> bool:
@@ -459,6 +460,7 @@ class Database:
             self.db.execute("ALTER TABLE mb_credits ADD COLUMN IF NOT EXISTS detail TEXT")       # tracks found before
             self.db.execute("ALTER TABLE mb_recordings ADD COLUMN IF NOT EXISTS credits_v INTEGER")   # are read again
             self.db.execute("ALTER TABLE mb_recordings ADD COLUMN IF NOT EXISTS release TEXT")   # and the album they're on
+        # v21: adsb_positions (ADS-B from the receiver's feed), a new table: SCHEMA above makes it
         if version != SCHEMA_VERSION:           # written only when it differs, so opening a connection never writes
             self.set_meta("schema_version", SCHEMA_VERSION)
 

@@ -1,0 +1,199 @@
+"""ADS-B: reading aircraft.json, which positions are kept, storage, the poller, settings and the API."""
+import os
+import tempfile
+import threading
+import unittest
+
+from fastapi.testclient import TestClient
+
+from fakes import FakeFlickr, FakeVision, CFG
+from coconut_barometer.adsb.feed import FT, KT, Sampler, parse, receiver
+from coconut_barometer.adsb.service import AdsbService
+from coconut_barometer.config import apply_env, from_dict, validate
+from coconut_barometer.store import Store
+from coconut_barometer.web.app import create_app
+from coconut_barometer.web.security import hash_password
+
+NOW = 1_700_000_000
+
+
+def plane(hexid="a1b2c3", lat=30.5, lon=-95.4, seen=0.5, **kw):
+    return {"hex": hexid, "flight": "UAL1432 ", "alt_baro": 34000, "alt_geom": 35000, "gs": 450.0, "track": 90.0,
+            "geom_rate": -640, "squawk": "1200", "category": "A3", "lat": lat, "lon": lon, "seen_pos": seen,
+            "rssi": -21.3, **kw}
+
+
+def db():
+    return Store(os.path.join(tempfile.mkdtemp(), "db.duckdb"))
+
+
+class ParseTest(unittest.TestCase):
+    def test_metric_and_timed_by_seen_pos(self):
+        (r,) = parse({"now": NOW, "aircraft": [plane(seen=2.4)]})
+        self.assertEqual((r["hex"], r["ts"], r["lat"], r["lon"], r["flight"], r["squawk"], r["category"]),
+                         ("a1b2c3", NOW - 2, 30.5, -95.4, "UAL1432", "1200", "A3"))
+        self.assertAlmostEqual(r["altitude"], 35000 * FT, 1)          # geometric altitude first
+        self.assertAlmostEqual(r["speed"], 450 * KT, 1)
+        self.assertAlmostEqual(r["vrate"], -640 * FT / 60, 2)
+        self.assertFalse(r["ground"])
+
+    def test_without_a_position_stale_or_junk_is_skipped(self):
+        rows = parse({"now": NOW, "aircraft": [{"hex": "abc123", "alt_baro": 1000}, plane(seen=30), plane(lat=95),
+                                               plane(hexid=""), "junk", plane(lat=float("nan"))]})
+        self.assertEqual(rows, [])
+        self.assertEqual(parse("nope"), [])
+        self.assertEqual(parse({"aircraft": None}), [])
+
+    def test_on_the_ground_has_no_altitude(self):
+        (r,) = parse({"now": NOW, "aircraft": [plane(alt_baro="ground", alt_geom=None)]})
+        self.assertTrue(r["ground"])
+        self.assertIsNone(r["altitude"])
+
+    def test_baro_when_no_geometric(self):
+        (r,) = parse({"now": NOW, "aircraft": [plane(alt_geom=None, geom_rate=None, baro_rate=128)]})
+        self.assertAlmostEqual(r["altitude"], 34000 * FT, 1)
+        self.assertAlmostEqual(r["vrate"], 128 * FT / 60, 2)
+
+    def test_receiver(self):
+        self.assertEqual(receiver({"lat": 30.37, "lon": -95.62, "refresh": 1000}), {"lat": 30.37, "lon": -95.62})
+        self.assertIsNone(receiver({"refresh": 1000}))
+        self.assertIsNone(receiver([]))
+
+
+class SamplerTest(unittest.TestCase):
+    def row(self, ts, track=90.0, alt=10000.0, hexid="a1"):
+        return {"hex": hexid, "ts": ts, "track": track, "altitude": alt, "ground": False}
+
+    def test_every_n_seconds_and_at_turns_and_climbs(self):
+        s = Sampler(15)
+        kept = [r["ts"] for t in range(0, 61, 5) for r in s.pick([self.row(NOW + t)])]
+        self.assertEqual(kept, [NOW, NOW + 15, NOW + 30, NOW + 45, NOW + 60])
+        self.assertEqual(len(s.pick([self.row(NOW + 62, track=120)])), 1)        # a turn: kept at once
+        self.assertEqual(len(s.pick([self.row(NOW + 64, track=120, alt=9800)])), 1)   # a 200 m descent
+        self.assertEqual(s.pick([self.row(NOW + 64)]), [])                          # not newer: never twice
+
+    def test_planes_are_separate_and_forgotten(self):
+        s = Sampler(15)
+        self.assertEqual(len(s.pick([self.row(NOW, hexid="a1"), self.row(NOW, hexid="b2")])), 2)
+        s.forget(NOW + 1)
+        self.assertEqual(s.last, {})
+
+
+class StoreTest(unittest.TestCase):
+    def test_save_summary_track_prune_and_place(self):
+        store = db()
+        rows = parse({"now": NOW, "aircraft": [plane(), plane(hexid="ffeedd", lat=30.0)]})
+        store.adsb_save(rows)
+        store.adsb_save(rows)                         # the same second again: kept once
+        store.adsb_save(parse({"now": NOW + 86400 * 3, "aircraft": [plane()]}))
+        self.assertEqual(store.adsb_summary(), {"positions": 3, "aircraft": 2, "first_ts": NOW, "last_ts": NOW + 86400 * 3})
+        track = store.adsb_track("A1B2C3", NOW - 10, NOW + 86400 * 4)
+        self.assertEqual([p["ts"] for p in track], [NOW, NOW + 86400 * 3])
+        self.assertEqual(store.adsb_prune(NOW + 86400), 2)
+        self.assertEqual(store.adsb_summary()["positions"], 1)
+        self.assertIsNone(store.adsb_placed())
+        store.adsb_place(30.37, -95.62, NOW)
+        self.assertEqual(store.adsb_placed(), {"lat": 30.37, "lon": -95.62, "ts": NOW})
+
+
+class Resp:
+    def __init__(self, doc, status=200):
+        self.doc, self.status_code, self.ok = doc, status, status < 400
+
+    def json(self):
+        return self.doc
+
+    def raise_for_status(self):
+        if not self.ok:
+            raise RuntimeError(f"HTTP {self.status_code}")
+
+
+class ServiceTest(unittest.TestCase):
+    def test_poll_keeps_a_sample_and_the_live_picture(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.duckdb")
+        Store(path)
+        docs = {"http://r/data/aircraft.json": {"now": NOW, "aircraft": [plane(), plane(hexid="ffeedd")]},
+                "http://r/data/receiver.json": {"lat": 30.37, "lon": -95.62}}
+        svc = AdsbService({"adsb": {"feed_url": "http://r/data/aircraft.json", "sample_seconds": 15}}, path,
+                          get=lambda url: Resp(docs[url]))
+        s = Sampler(15)
+        self.assertEqual(svc.poll(svc.url(), s, NOW, want_receiver=True), 2)
+        self.assertEqual(svc.poll(svc.url(), s, NOW + 5), 0)          # the same positions again: nothing new
+        snap = svc.snapshot()
+        self.assertEqual((snap["status"]["state"], snap["status"]["aircraft"], snap["status"]["kept"]), ("reading", 2, 2))
+        self.assertEqual(len(snap["live"]), 2)
+        self.assertEqual(Store(path).adsb_placed()["lat"], 30.37)
+
+    def test_waits_without_a_url_and_survives_an_unreachable_feed(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.duckdb")
+        Store(path)
+        svc = AdsbService({"adsb": {"feed_url": ""}}, path, get=lambda url: Resp({}, 503))
+        stop = threading.Event()
+        t = threading.Thread(target=svc.run, args=(stop,), daemon=True)
+        t.start()
+        stop.wait(0.2)
+        self.assertEqual(svc.snapshot()["status"]["state"], "waiting")
+        stop.set()
+        t.join(2)
+        svc.cfg["adsb"]["feed_url"] = "http://r/data/aircraft.json"
+        with self.assertRaises(RuntimeError):
+            svc.poll(svc.url(), Sampler(15), NOW)
+
+
+class SettingsTest(unittest.TestCase):
+    def test_feed_url_and_location_are_checked(self):
+        bad = {"adsb": {"feed_url": "file:///etc/passwd", "location": "nowhere"}}
+        errors, _ = validate(bad, from_dict({**CFG, **bad}))
+        self.assertEqual(len([e for e in errors if e.startswith("adsb")]), 2)
+        good = {"adsb": {"feed_url": "http://192.168.7.193:8080/data/aircraft.json", "location": "30.37, -95.62"}}
+        errors, _ = validate(good, from_dict({**CFG, **good}))
+        self.assertEqual([e for e in errors if e.startswith("adsb")], [])
+
+    def test_the_environment_can_set_the_feed(self):
+        self.assertEqual(from_dict(CFG)["adsb"]["feed_url"], "")
+        raw = apply_env({}, {"ADSB_FEED_URL": "http://192.168.7.193:8080/data/aircraft.json"})
+        self.assertEqual(from_dict({**CFG, **raw})["adsb"]["feed_url"], "http://192.168.7.193:8080/data/aircraft.json")
+
+
+class ApiTest(unittest.TestCase):
+    def setUp(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.duckdb")
+        store = Store(path)
+        store.adsb_save(parse({"now": NOW, "aircraft": [plane()]}))
+        store.adsb_place(30.37, -95.62, NOW)
+        store.set_password_hash("owner", hash_password("correct horse battery"))
+        cfg = from_dict({**CFG, "database": path, "web": {"allowed_hosts": ["testserver"]},
+                         "adsb": {"feed_url": "http://192.168.7.193:8080/data/aircraft.json"}})
+        self.c = TestClient(create_app(cfg, FakeFlickr(), provider_factory=lambda: FakeVision("m"), scheduler=False),
+                            base_url="https://testserver")
+
+    def test_live_is_public_and_hides_the_feed_address(self):
+        r = self.c.get("/api/adsb/live")
+        self.assertEqual(r.status_code, 200)
+        d = r.json()
+        self.assertEqual(d["receiver"], {"lat": 30.37, "lon": -95.62, "from": "receiver"})
+        self.assertEqual(d["kept"]["positions"], 1)
+        self.assertNotIn("url", d["feed"])
+        self.assertNotIn("192.168", r.text)
+
+    def test_track(self):
+        d = self.c.get("/api/adsb/track", params={"hex": "A1B2C3", "start": NOW - 60, "end": NOW + 60}).json()
+        self.assertEqual([p["ts"] for p in d["points"]], [NOW])
+
+    def test_import_needs_sign_in_checks_and_thins(self):
+        rows = [{"hex": "ABC123", "ts": NOW + t, "lat": 30.4, "lon": -95.5, "altitude": 3000.0, "speed": 120.0,
+                 "track": 45.0, "flight": "N512PB"} for t in range(0, 60, 5)]
+        rows += [{"hex": "abc123", "ts": "soon", "lat": 1, "lon": 2}, {"hex": "x", "ts": NOW, "lat": 99, "lon": 0},
+                 {"hex": "def456", "ts": NOW, "lat": 30.1, "lon": -95.1, "altitude": 99999, "speed": "fast"}]
+        self.assertEqual(self.c.post("/api/adsb/import", json={"rows": rows}).status_code, 401)
+        csrf = self.c.post("/api/auth/login", json={"username": "owner", "password": "correct horse battery"}).json()["csrf"]
+        r = self.c.post("/api/adsb/import", json={"rows": rows}, headers={"X-CSRF-Token": csrf}).json()
+        self.assertEqual((r["received"], r["usable"], r["kept"]), (15, 13, 5))     # 0, 15, 30, 45 s of one; the other once
+        d = self.c.get("/api/adsb/track", params={"hex": "def456", "start": NOW - 1, "end": NOW + 1}).json()
+        self.assertEqual((d["points"][0]["altitude"], d["points"][0]["speed"]), (None, None))
+        again = self.c.post("/api/adsb/import", json={"rows": rows}, headers={"X-CSRF-Token": csrf}).json()
+        self.assertEqual(again["kept"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

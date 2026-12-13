@@ -70,6 +70,12 @@ DEFAULTS: dict[str, Any] = {
         "trip_gap_minutes": 30,       # nothing heard this long while it moved: a gap, ending a trip without a stop
         "places": [],                 # named circles: {name, lat, lon, radius_m (200)}, for arrive/leave alerts and stops
     },
+    "adsb": {
+        "feed_url": "",               # the receiver's aircraft.json (readsb/tar1090), e.g. http://192.168.7.193:8080/data/aircraft.json
+        "location": "",               # "lat, lon" of the receiver, for distances; empty: what its receiver.json says
+        "sample_seconds": 15,         # keep each plane's position this often (and at its turns and climbs)
+        "keep_days": 0,               # positions older than this are deleted (0: kept for good)
+    },
     "alerts": {                       # notifications to the devices turned on in Settings → Alerts; 0 turns one off
         "lightning_km": 15,           # a strike this close to a station
         "gust_kmh": 60,               # a gust this strong
@@ -226,7 +232,7 @@ RANGES = {("vision", "min_confidence"): (0, 1), ("vision", "extra_tags", "max"):
           ("map", "expand_at"): (2, 200), ("weatherflow", "backfill_days"): (0, 3650),
           ("trips", "gap_hours"): (1, 24 * 14), ("trips", "jump_km"): (1, 20000), ("trips", "min_photos"): (2, 1000),
           ("groups", "max_per_photo"): (0, 10), ("groups", "min_match"): (0, 50), ("aprs", "cwop_minutes"): (5, 60),
-          ("aprs", "trip_stop_minutes"): (1, 24 * 60), ("aprs", "trip_gap_minutes"): (5, 24 * 60),
+          ("aprs", "trip_stop_minutes"): (1, 24 * 60), ("adsb", "sample_seconds"): (5, 300), ("adsb", "keep_days"): (0, 3650), ("aprs", "trip_gap_minutes"): (5, 24 * 60),
           ("alerts", "lightning_km"): (0, 40), ("alerts", "gust_kmh"): (0, 300), ("alerts", "pressure_drop_hpa"): (0, 20),
           ("alerts", "callsign_quiet_hours"): (0, 24 * 30), ("alerts", "igate_altitude_km"): (0, 50),
           ("alerts", "igate_quiet_minutes"): (0, 24 * 60),
@@ -248,7 +254,7 @@ RANGES = {("vision", "min_confidence"): (0, 1), ("vision", "extra_tags", "max"):
 COLORS = {("theme", "color_low"), ("theme", "color_mid"), ("theme", "color_high")}   # #rrggbb
 
 # Settings the environment can set (API keys can't: they go in Settings, encrypted).
-ENV_OVERRIDES = {"DATABASE_PATH": ("database",)}
+ENV_OVERRIDES = {"DATABASE_PATH": ("database",), "ADSB_FEED_URL": ("adsb", "feed_url")}
 PLACEHOLDERS = {
     ("vision", "describe", "instructions"): {"max_words"},
     ("vision", "title", "instructions"): {"max_words"},
@@ -503,6 +509,19 @@ def _check_values(cfg: dict, errors: list[str], warnings: list[str]) -> None:
         if repo and not re.fullmatch(r"[\w.-]+/[\w.-]+", repo):
             errors.append(f"github.repo: {repo!r} should be owner/name (like areed145/coconut-barometer)")
     checks.append(github_repo)
+
+    def adsb_feed():
+        url = str(get(("adsb", "feed_url")) or "").strip()
+        if url and not re.fullmatch(r"https?://[^\s/]+(/\S*)?", url):
+            errors.append(f"adsb.feed_url: {url!r} should be an http:// address (the receiver's aircraft.json), or empty")
+        loc = str(get(("adsb", "location")) or "").strip()
+        if loc:
+            from .aprs.igate import parse_location
+            try:
+                parse_location(loc)
+            except ValueError:
+                errors.append(f"adsb.location: {loc!r} should be \"lat, lon\" (30.37, -95.62) or a grid locator, or empty")
+    checks.append(adsb_feed)
 
     def igate_location():
         from .aprs.igate import parse_location

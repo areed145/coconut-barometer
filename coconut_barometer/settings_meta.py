@@ -14,6 +14,9 @@ SECTIONS = [
     ("aprs", "APRS", "Callsigns to follow on the APRS page, and the igate whose packets the Igate page counts. Both are "
                      "heard live from APRS-IS (read-only, nothing is transmitted) and kept, so tracks and counts start "
                      "from when the app began listening."),
+    ("adsb", "ADS-B", "Aircraft heard by your ADS-B receiver (readsb, tar1090, adsb.im), for the ADS-B page. The site reads "
+                     "the receiver's aircraft.json every few seconds and keeps a sample of each plane's positions, so the "
+                     "history starts from when the app began reading."),
     ("music", "Music", "Your Apple Music listening, shown on the Music page. The site reads what you've played from Apple "
                        "on a schedule. docs/APPLE_MUSIC.md has the setup, step by step."),
     ("alerts", "Alerts", "Notifications on your phone or computer when something worth knowing happens. Turn them on for "
@@ -226,6 +229,15 @@ META = {
     "qc.fronts_warn": _m("weather", "Front passages: warn under (share)", "The share of fronts crossing the station "
                          "that brought the wind shift, pressure and temperature change expected. Analyzed fronts are "
                          "approximate, so this only warns.", group="Station QC"),
+
+    # ---- ADS-B
+    "adsb.feed_url": _m("adsb", "Feed URL", "The receiver's aircraft.json, e.g. http://192.168.7.193:8080/data/aircraft.json "
+                        "(tar1090's data folder). The server has to be able to reach it. Empty: not read."),
+    "adsb.location": _m("adsb", "Receiver location", "Where the antenna is, for distances: \"lat, lon\" or a grid locator. "
+                        "Empty: what the receiver's own receiver.json says."),
+    "adsb.sample_seconds": _m("adsb", "Keep a position every (seconds)", "Each plane's position is kept this often, and "
+                              "whenever it turns or climbs, so tracks keep their corners."),
+    "adsb.keep_days": _m("adsb", "Keep positions for (days)", "Older ones are deleted. 0 keeps them all."),
 
     # ---- APRS
     "aprs.callsigns": _m("aprs", "Callsigns", "With the SSID if it has one, e.g. KJ4TFD-10. A change reconnects "
