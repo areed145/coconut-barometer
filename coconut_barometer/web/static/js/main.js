@@ -1,5 +1,5 @@
 // The app shell: first-run setup, top bar (tabs, review count, the Status dot), and the pages: Home (#/), Photos, Weather,
-// Radar and APRS are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
+// Radar, APRS and ADS-B are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
 import { html, render, useState, useEffect, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote } from "./lib.js";
 import { Home } from "./home.js";
 
@@ -42,6 +42,7 @@ const AlertPage = lazy(() => import("./alert_page.js"), "AlertPage");
 const AlertsLog = lazy(() => import("./alerts_log.js"), "AlertsLog");
 const Aprs = lazy(() => import("./aprs.js"), "Aprs");
 const Igate = lazy(() => import("./igate.js"), "Igate");
+const Adsb = lazy(() => import("./adsb.js"), "Adsb");
 const AprsTrips = lazy(() => import("./aprs_trips.js"), "AprsTrips");
 const Admin = lazy(() => import("./admin.js"), "Admin");
 const Setup = lazy(() => import("./setup.js"), "Setup");
@@ -174,7 +175,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } finally { onLogout(); } };
   // Photos is a section: #/photos/<photostream|albums|map|analytics|review>. An album's photos are the
   // photostream filtered to it, so they're listed under Albums.
-  const inPhotos = !["home", "weather", "radar", "aprs", "music", "visitors", "grafana", "digest", "status", "settings", "login", "alerts"].includes(tab);
+  const inPhotos = !["home", "weather", "radar", "aprs", "adsb", "music", "visitors", "grafana", "digest", "status", "settings", "login", "alerts"].includes(tab);
   const sub = tab === "photos" && route[1] || "photostream";
   const next = route.params.next || "#/";
   useEffect(() => { if (session && tab === "login") location.replace(next); }, [session, tab]);
@@ -204,6 +205,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   else if (tab === "radar") page = html`<${Radar} />`;
   else if (tab === "aprs") page = route[1] === "igate" ? html`<${Igate} />`
     : route[1] === "trips" ? html`<${AprsTrips} call=${route[2] && decodeURIComponent(route[2])} />` : html`<${Aprs} />`;
+  else if (tab === "adsb") page = html`<${Adsb} />`;
   else if (tab === "visitors") page = html`<${Visitors} />`;
   else if (tab === "grafana") page = html`<${GrafanaPage} uid=${route[1]} />`;
   else if (tab === "digest") page = route[1] === "week"     // #/digest/week[/<Sunday>]: the weekly digests
@@ -247,7 +249,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
           title=${health.rows.filter((r) => r.level === health.overall).map((r) => `${r.name}: ${r.state}`).join("\n")}
           role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a>
       <nav class="tabs" aria-label="Pages">
-        ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}
+        ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}${link("adsb", "ADS-B")}
         ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && link("grafana", "Grafana")}${navPlaces.map((p) => html`<a key=${p.url} href=${p.url}>${p.name}</a>`)}${session && digestOn && link("digest", "Digest")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
       </nav>
       <div class="account">

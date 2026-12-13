@@ -90,7 +90,8 @@ class ImageryTest(unittest.TestCase):
         img = next(d for d in CSP.split(";") if d.strip().startswith("img-src"))
         self.assertIn("https://gibs.earthdata.nasa.gov", img)
         self.assertNotIn("mesonet.agron.iastate.edu", CSP)             # the radar is drawn from our own data now
-        self.assertIn("connect-src 'self';", CSP)
+        connect = next(d for d in CSP.split(";") if d.strip().startswith("connect-src")).split()[1:]
+        self.assertEqual(connect, ["'self'", "https://basemaps.cartocdn.com", "https://*.basemaps.cartocdn.com"])   # the ADS-B map's tiles only
 
 
 class PermissionsPolicyTest(unittest.TestCase):

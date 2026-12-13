@@ -17,6 +17,7 @@ from pathlib import Path
 
 STATIC = Path(__file__).parent / "static"
 VERSIONED = ("js", "css", "vendor")
+ON_DEMAND = "vendor/map3d/"      # the ADS-B map's MapLibre and deck.gl (3.5 MB): fetched when that map opens, not ahead
 _lock = threading.Lock()
 _cache: dict = {"sig": None, "version": ""}
 
@@ -37,7 +38,7 @@ def files() -> list[str]:
     """Every JS and CSS address at the current version, for the service worker to keep for offline use."""
     v = version()
     return [f"/static/v/{v}/{p.relative_to(STATIC).as_posix()}" for d in VERSIONED for p in sorted((STATIC / d).rglob("*"))
-            if p.suffix in (".js", ".css")]
+            if p.suffix in (".js", ".css") and not p.relative_to(STATIC).as_posix().startswith(ON_DEMAND)]
 
 
 def versioned(page: str) -> str:

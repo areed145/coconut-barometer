@@ -175,7 +175,7 @@ function IgateMap({ d, cell, sectors, view, net }) {
 }
 
 // Count per distance bin (bars) and the fitted Weibull's expected count per bin (line); a rule marks the effective range.
-function RangeChart({ dist, units, count }) {
+export function RangeChart({ dist, units, count, from = "the igate" }) {
   const box = useRef(null);
   const theme = useThemeTick();
   useEffect(() => {
@@ -197,13 +197,13 @@ function RangeChart({ dist, units, count }) {
       ctx.fillText(` 90% · ${len(units, fit.effective_km)} `, x, bbox.top + 14 * devicePixelRatio);
       ctx.restore();
     };
-    const what = count === "stations" ? "Stations" : "Packets";
+    const what = { stations: "Stations", aircraft: "Aircraft", positions: "Positions" }[count] || "Packets";
     const lo = (i) => `${(i * w * k).toFixed(w * k < 1 ? 1 : 0)}–${((i + 1) * w * k).toFixed(w * k < 1 ? 1 : 0)} ${label}`;
     const plot = new uPlot({
       width: el.clientWidth, height: 260, legend: { live: true }, cursor: { points: { size: 6 } },
       scales: { x: { time: false, range: [0, dist.counts.length * w * k] }, y: { range: (u, mn, mx) => [0, Math.max(1, mx) * 1.08] } },
       hooks: { draw: [rule] },
-      axes: [{ ...axis, label: `Distance from the igate (${label})`, labelSize: 18, labelFont: "11px sans-serif" },
+      axes: [{ ...axis, label: `Distance from ${from} (${label})`, labelSize: 18, labelFont: "11px sans-serif" },
         { ...axis, size: 52, values: (u, vals) => vals.map((v) => (v >= 1000 ? (v / 1000).toFixed(v >= 10000 ? 0 : 1) + "k" : v)) }],
       series: [
         { label: "Distance", value: (u, v, s, i) => (i == null ? "–" : lo(i)) },
@@ -216,7 +216,7 @@ function RangeChart({ dist, units, count }) {
     const ro = new ResizeObserver(() => plot.setSize({ width: el.clientWidth, height: 260 }));
     ro.observe(el);
     return () => { ro.disconnect(); plot.destroy(); };
-  }, [dist, units, count, theme]);
+  }, [dist, units, count, from, theme]);
   return html`<div class="chart" ref=${box}></div>`;
 }
 
@@ -392,7 +392,7 @@ const pearson = (pairs) => {
 };
 
 // A uPlot that sizes itself to its box and redraws on a theme switch. make(width) -> [opts, data].
-function Plot({ make, deps, height = 220 }) {
+export function Plot({ make, deps, height = 220 }) {
   const box = useRef(null);
   const theme = useThemeTick();
   useEffect(() => {
