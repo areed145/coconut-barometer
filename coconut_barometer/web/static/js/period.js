@@ -89,7 +89,7 @@ export function Period({ value, onChange, presets = PRESETS, custom = true, firs
   const pickDates = (start, end) => onChange(`${start}..${end > today() ? today() : end}`);
   const startCustom = () => {
     if (d) return;
-    const days = Math.min(365, (preset(value, presets) || presets[1])[2]);
+    const days = Math.max(1, Math.round(Math.min(365, (preset(value, presets) || presets[1])[2])));   // whole days, at least one (ADS-B's Live is 6 hours)
     pickDates(shift(today(), 1 - days), today());
   };
   const jump = (e) => {

@@ -1,10 +1,11 @@
 // The ADS-B map: every plane's kept track over the window, colored by altitude along the site's gradient, the planes
 // in the air now as arrows pointing where they're headed, and the receiver with its effective range. Flat (2D) to
 // start; the 3D button tilts it and lifts each track to its real altitude (times the height control), and in 3D a
-// click-and-drag orbits the view (Drag: Pan moves it instead). Click a track or a plane to follow it.
+// click-and-drag orbits the view (Drag: Pan moves it instead). Click a track or a plane to follow it. liveOnly (the
+// page's Live window) shows only the planes in the air now, each with the track of its current flight.
 // MapLibre draws the CARTO tiles (the site's key, as the other maps) and deck.gl the tracks on top; both are big, so
 // they're loaded the first time this map opens (vendor/map3d/).
-import { html, useState, useEffect, useRef, api, toast, shade, ramp, logShare, isDark, useThemeTick } from "./lib.js";
+import { html, useState, useEffect, useRef, useMemo, api, toast, shade, ramp, logShare, isDark, useThemeTick } from "./lib.js";
 import { useFullscreen, mapboxClass } from "./wx_controls.js";
 
 let loading = null;
@@ -85,11 +86,24 @@ const tiles = (cfg) => {
 const stored = (k, fallback) => { try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; } };
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* this visit only */ } };
 
-export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSel }) {
+export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSel, liveOnly = false }) {
   const wrap = useRef(null), box = useRef(null), lib = useRef(null), map = useRef(null), overlay = useRef(null);
   const [ready, setReady] = useState(false);
   const [is3d, set3d] = useState(stored("adsb:3d", "0") === "1");
   const [orbit, setOrbit] = useState(stored("adsb:drag", "orbit") === "orbit");
+  // Live: each plane in the air now with its current flight (its last stretch of track, unbroken to now), joined to
+  // where it is this second. A plane just heard has no track yet: only its arrow.
+  const shown = useMemo(() => {
+    if (!liveOnly) return tracks;
+    const now = new Map((live || []).filter((a) => a.lat != null).map((a) => [a.hex, a])), last = new Map();
+    for (const p of tracks || []) if (now.has(p.hex)) last.set(p.hex, p);     // in time order: the last one stays
+    const out = [];
+    for (const [hex, a] of now) {
+      const p = last.get(hex);
+      if (p && a.ts - p.pts[p.pts.length - 1][3] < 600) out.push({ ...p, pts: [...p.pts, [a.lon, a.lat, a.ground ? null : a.altitude, a.ts]] });
+    }
+    return out;
+  }, [liveOnly, tracks, live]);
   const [exag, setExag] = useState(Number(stored("adsb:exag", "3")) || 3);
   const resizer = useRef({ invalidateSize: () => map.current?.resize() });
   const fullscreen = useFullscreen(wrap, resizer);
@@ -202,7 +216,7 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
       layers.push(new deck.PathLayer({ id: "range", data: [{ path: ring }], getPath: (d) => d.path, getColor: [200, 200, 200, 160],
         getWidth: 1.5, widthUnits: "pixels", pickable: false }));
     }
-    if (view === "cells" && cells?.rows?.length) {
+    if (view === "cells" && !liveOnly && cells?.rows?.length) {
       const { dlat, dlon, rows } = cells, top = rows.reduce((m, r) => Math.max(m, r[2]), 1);
       layers.push(new deck.SolidPolygonLayer({
         id: "cells", data: rows.map(([lat, lon, n, planes, low, high]) => ({
@@ -211,13 +225,13 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
             + `lowest ${altText(units, low)} · highest ${altText(units, high)}` })),
         getPolygon: (d) => d.polygon, getFillColor: (d) => [...rgb(d.share), 150], extruded: is3d, getElevation: (d) => (d.high || 0) * exag,
         pickable: true, updateTriggers: { getElevation: [exag], getFillColor: [theme] }, material: false }));
-    } else if (tracks?.length) {
+    } else if (shown?.length) {
       const base = (id, data, width, alpha) => new deck.PathLayer({
         id, data, getPath: (d) => d.pts.map(([lon, lat, alt]) => [lon, lat, z(alt)]), getColor: (d) => d.pts.map(([, , alt]) => color(alt, alpha)),
         getWidth: width, widthUnits: "pixels", widthMinPixels: 1, jointRounded: true, capRounded: true, pickable: true,
         onClick: ({ object }) => object && pick(object.hex), updateTriggers: { getPath: [is3d, exag], getColor: [theme] },
       });
-      const all = tracks.map((p) => ({ ...p, tip: `${name(p)}\n${new Date(p.pts[0][3] * 1000).toLocaleString()}` }));
+      const all = shown.map((p) => ({ ...p, tip: `${name(p)}\n${new Date(p.pts[0][3] * 1000).toLocaleString()}` }));
       layers.push(base("tracks", all, 2, sel ? 70 : 200));
       if (sel) layers.push(base("chosen", all.filter((p) => p.hex === sel), 4, 255));
       if (is3d) {       // a faint shadow of the chosen track on the ground, to read the height against
@@ -245,7 +259,7 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
         stroked: true, pickable: true }));
     }
     overlay.current.setProps({ layers });
-  }, [ready, tracks, live, home, fit, cells, view, units, sel, is3d, exag, theme]);
+  }, [ready, shown, live, home, fit, cells, view, units, sel, is3d, exag, theme, liveOnly]);
 
   const seg = (on, label, click, title) => html`<button class=${on ? "primary" : ""} aria-pressed=${on} title=${title || ""} onClick=${click}>${label}</button>`;
   return html`<div ref=${wrap} class=${mapboxClass(fullscreen, "adsbmapbox")}>

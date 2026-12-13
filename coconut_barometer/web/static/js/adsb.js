@@ -11,7 +11,9 @@ import { compass } from "./units.js";
 import { AdsbMap, altText, paths } from "./adsb_map.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-const WINDOWS = [["24h", "24h", 1], ["7d", "7d", 7], ["30d", "30d", 30], ["90d", "90d", 90], ["1y", "1y", 365], ["all", "All", 3650]];
+// Live: the planes in the air now, each with its current flight (the last 6 hours' tracks, refreshed every 30 s);
+// the stats below cover those 6 hours.
+const WINDOWS = [["live", "Live", 0.25], ["24h", "24h", 1], ["7d", "7d", 7], ["30d", "30d", 30], ["90d", "90d", 90], ["1y", "1y", 365], ["all", "All", 3650]];
 const CELLS = [["0.02", "0.02°"], ["0.05", "0.05°"], ["0.1", "0.1°"], ["0.25", "0.25°"], ["0.5", "0.5°"]];
 const MI = 0.621371, FT = 0.3048, KT = 0.514444;
 const len = (units, km, digits) => (km == null ? "–" : units === "imperial"
@@ -29,7 +31,7 @@ const axis = () => ({ stroke: css("--muted"), grid: { stroke: css("--line"), wid
 
 function spanOf(period) {
   if (!dates(period)) {
-    const hours = 24 * (WINDOWS.find(([t]) => t === period) || WINDOWS[0])[2];
+    const hours = 24 * (WINDOWS.find(([t]) => t === period) || WINDOWS[1])[2];
     return { key: period, params: { hours }, hours };
   }
   const [start, end] = periodSpan(period, WINDOWS);
@@ -134,13 +136,13 @@ export function Adsb() {
   useEffect(() => {
     let alive = true;
     const load = () => api("/api/adsb/tracks", { params: span.params }).then((x) => alive && setTracks(paths(x))).catch(() => {});
-    const stop = every(load, span.hours <= 48 ? 60000 : 300000);
+    const stop = every(load, period === "live" ? 30000 : span.hours <= 48 ? 60000 : 300000);
     return () => { alive = false; stop(); };
   }, [span.key]);
 
   if (!d) return err ? html`<p class="problem">${err}</p>` : html`<div class="boot">Loading…</div>`;
   const t = d.totals, dist = d.distance, fit = dist?.fit, home = d.home || live?.receiver;
-  const win = dates(period) ? periodName(period, WINDOWS) : (WINDOWS.find(([w]) => w === period) || WINDOWS[0])[1];
+  const win = dates(period) ? periodName(period, WINDOWS) : period === "live" ? "6h" : (WINDOWS.find(([w]) => w === period) || WINDOWS[1])[1];
   const feed = live?.feed, air = live?.aircraft || [];
   const quiet = !t.positions && !live?.kept?.positions;
   const cols = [
@@ -154,11 +156,11 @@ export function Adsb() {
   return html`
     <div class="toolbar">
       <${Period} value=${period} onChange=${setPeriod} presets=${WINDOWS} label="Window" />
-      <label class="muted small">Map
+      ${period !== "live" && html`<label class="muted small">Map
         <select aria-label="Map" value=${view} onChange=${(e) => setView(e.target.value)}>
           <option value="tracks">Tracks</option><option value="cells">Coverage grid</option>
-        </select></label>
-      ${view === "cells" && html`<label class="muted small">Grid
+        </select></label>`}
+      ${view === "cells" && period !== "live" && html`<label class="muted small">Grid
         <select aria-label="Grid cell" value=${cell} onChange=${(e) => setCell(e.target.value)}>
           ${CELLS.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
         </select></label>`}
@@ -172,7 +174,7 @@ export function Adsb() {
       <${Tile} label="Farthest" value=${len(d.units, dist?.max_km)} note=${dist?.p90_km != null ? `90% within ${len(d.units, dist.p90_km)}` : ""} />
     </div>
     ${quiet && html`<p class="muted">Nothing kept yet.${signedIn() ? html` Set the receiver's feed under <a href="#/settings/adsb">Settings → ADS-B</a>.` : ""}</p>`}
-    <${AdsbMap} tracks=${tracks} live=${air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} />
+    <${AdsbMap} tracks=${tracks} live=${air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
     ${sel && html`<${Picked} hex=${sel} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
     ${dist && html`<div class="card">
       <h2>How far</h2>

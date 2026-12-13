@@ -927,7 +927,7 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .adsbtools { position: absolute; top: var(--s2); left: var(--s2); z-index: 5; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center;
   max-width: calc(100% - 60px); }
 .adsbtools .seg button, .adsbtools > button { min-height: 30px; padding: 2px 10px; background: var(--surface); }
-.adsbtools .seg button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.adsbtools .seg button.primary, .adsbtools > button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
 .adsbtools label { display: inline-flex; align-items: center; gap: var(--s1); background: var(--surface); border: 1px solid var(--line);
   border-radius: var(--r-sm); padding: 2px 8px; }
 .adsbtools input[type=range] { width: 90px; }
