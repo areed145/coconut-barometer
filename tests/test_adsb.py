@@ -1,5 +1,6 @@
 """ADS-B: reading aircraft.json, which positions are kept, storage, the poller, settings and the API."""
 import os
+import time
 import tempfile
 import threading
 import unittest
@@ -95,6 +96,26 @@ class StoreTest(unittest.TestCase):
         store.adsb_place(30.37, -95.62, NOW)
         self.assertEqual(store.adsb_placed(), {"lat": 30.37, "lon": -95.62, "ts": NOW})
 
+    def test_v22_drops_the_primary_key_and_keeps_the_rows(self):
+        path = os.path.join(tempfile.mkdtemp(), "db.duckdb")
+        store = Store(path)
+        store.db.execute("DROP TABLE adsb_positions")
+        store.db.execute("CREATE TABLE adsb_positions (hex TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, ground BOOLEAN, "
+                         "speed DOUBLE, track DOUBLE, vrate DOUBLE, flight TEXT, squawk TEXT, category TEXT, rssi DOUBLE, PRIMARY KEY (hex, ts))")
+        store.db.execute("INSERT INTO adsb_positions (hex, ts, lat, lon) VALUES ('abc', 1, 30, -95)")
+        store.set_meta("schema_version", 21)
+        store.close()
+        store = Store(path)
+        self.assertEqual(store.adsb_summary()["positions"], 1)
+        self.assertFalse(store.db.execute("SELECT 1 FROM duckdb_constraints() WHERE table_name = 'adsb_positions' "
+                                          "AND constraint_type = 'PRIMARY KEY'").fetchone())
+        self.assertEqual(store.get_meta("schema_version"), "22")
+
+    def test_save_in_bulk(self):
+        store = db()
+        rows = [{"hex": f"h{k % 50}", "ts": NOW + k, "lat": 30.0, "lon": -95.0, "ground": False, "flight": "X"} for k in range(20000)]
+        self.assertEqual(store.adsb_save(rows + rows[:10]), 20000)        # the same plane and second twice: once
+        self.assertEqual(store.adsb_save(rows[:100]), 0)
 
 class Resp:
     def __init__(self, doc, status=200):
@@ -193,7 +214,6 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((d["points"][0]["altitude"], d["points"][0]["speed"]), (None, None))
         again = self.c.post("/api/adsb/import", json={"rows": rows}, headers={"X-CSRF-Token": csrf}).json()
         self.assertEqual(again["kept"], 0)
-
 
 if __name__ == "__main__":
     unittest.main()
