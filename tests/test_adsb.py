@@ -117,6 +117,36 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.adsb_save(rows + rows[:10]), 20000)        # the same plane and second twice: once
         self.assertEqual(store.adsb_save(rows[:100]), 0)
 
+    def test_window_stats(self):
+        store = db()
+        rows = []
+        for i, h in enumerate(("aaa001", "aaa002", "aaa003")):
+            for t in range(0, 100, 10):      # due north of the receiver, 15, 25 and 35 km out and climbing
+                rows.append({"hex": h, "ts": NOW + t, "lat": 30.0 + (i + 1.5) * 0.0899 + t * 1e-4, "lon": -95.0,
+                             "altitude": 1000.0 * (i + 1) + t, "ground": False, "flight": f"T{i}"})
+        rows.append({"hex": "bad001", "ts": NOW, "lat": 40.0, "lon": -95.0, "altitude": 9000.0, "ground": False})   # 1100 km: a bad decode
+        store.adsb_save(rows)
+        at = (30.0, -95.0)
+        self.assertEqual(store.adsb_totals(NOW, NOW + 100)["aircraft"], 4)
+        q = store.adsb_quantiles(at, NOW, NOW + 100, True)
+        self.assertEqual(q["n"], 3)                                         # the bad decode left out
+        self.assertAlmostEqual(q["max"], 36.0, delta=0.3)
+        far = store.adsb_farthest(at, NOW, NOW + 100)
+        self.assertEqual([f["hex"] for f in far], ["aaa003", "aaa002", "aaa001"])
+        self.assertEqual((far[0]["flight"], far[0]["ts"], far[0]["altitude"]), ("T2", NOW + 90, 3090.0))
+        self.assertEqual(sum(store.adsb_histogram(at, NOW, NOW + 100, False, 5).values()), 30)
+        h = store.adsb_heights(at, NOW, NOW + 100, 10)
+        self.assertEqual([r["low"] for r in h], [1000.0, 2000.0, 3000.0])
+        cells = store.adsb_cells(NOW, NOW + 100, 1, 1)
+        self.assertEqual(sorted((c["n"], c["aircraft"]) for c in cells), [(1, 1), (30, 3)])
+        self.assertEqual(store.adsb_days(NOW, NOW + 100), [[time.strftime("%Y-%m-%d", time.gmtime(NOW)), 4, 31]])
+        t = store.adsb_tracks(NOW, NOW + 100, limit=12)                     # 31 positions → every 3rd, plus each last
+        self.assertEqual(t["step"], 3)
+        a = next(x for x in t["tracks"] if x["hex"] == "aaa001")
+        self.assertEqual([p[0] - NOW for p in a["pts"]], [0, 30, 60, 90])
+        self.assertEqual((a["flight"], a["pts"][0][3], a["pts"][0][4]), ("T0", 1000, 0))
+
+
 class Resp:
     def __init__(self, doc, status=200):
         self.doc, self.status_code, self.ok = doc, status, status < 400
@@ -214,6 +244,17 @@ class ApiTest(unittest.TestCase):
         self.assertEqual((d["points"][0]["altitude"], d["points"][0]["speed"]), (None, None))
         again = self.c.post("/api/adsb/import", json={"rows": rows}, headers={"X-CSRF-Token": csrf}).json()
         self.assertEqual(again["kept"], 0)
+
+    def test_history_and_tracks(self):
+        d = self.c.get("/api/adsb/history", params={"start": NOW - 60, "end": NOW + 60, "cell": "0.25"}).json()
+        self.assertEqual(d["totals"]["positions"], 1)
+        self.assertEqual(d["cells"]["dlat"], 0.25)
+        self.assertEqual(d["distance"]["n"], 1)
+        self.assertEqual(len(d["farthest"]), 1)
+        self.assertEqual(self.c.get("/api/adsb/history", params={"cell": "bogus"}).status_code, 422)
+        t = self.c.get("/api/adsb/tracks", params={"start": NOW - 60, "end": NOW + 60}).json()
+        self.assertEqual([x["hex"] for x in t["tracks"]], ["a1b2c3"])
+
 
 if __name__ == "__main__":
     unittest.main()

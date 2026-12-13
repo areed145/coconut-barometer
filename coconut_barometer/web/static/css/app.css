@@ -917,6 +917,22 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .aprspin i[hidden] { display: inline-block; width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--muted); }
 .aprsdot { flex: none; align-self: center; width: 10px; height: 10px; border-radius: 50%; }
 /* APRS → Igate: the density grid's map, with its color scale under it */
+/* ADS-B (adsb_map.js): the 2D/3D map, its buttons over the top left, and the altitude key at the bottom left. */
+.adsbmapbox { margin-bottom: var(--s4); }
+.adsbmap { background: var(--surface); }
+.adsbtools { position: absolute; top: var(--s2); left: var(--s2); z-index: 5; display: flex; flex-wrap: wrap; gap: var(--s2); align-items: center;
+  max-width: calc(100% - 60px); }
+.adsbtools .seg button, .adsbtools > button { min-height: 30px; padding: 2px 10px; background: var(--surface); }
+.adsbtools .seg button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+.adsbtools label { display: inline-flex; align-items: center; gap: var(--s1); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-sm); padding: 2px 8px; }
+.adsbtools input[type=range] { width: 90px; }
+.adsbkey { position: absolute; left: var(--s2); bottom: calc(var(--s2) + 20px); z-index: 5; display: flex; align-items: center; gap: var(--s1);
+  font-size: var(--text-xs); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 2px 8px; }
+.adsbkey .ramp { display: inline-block; width: 120px; height: 8px; border-radius: 4px; }
+.adsbmapbox.full .adsbkey { bottom: calc(var(--s3) + 20px + var(--safe-b)); }
+.adsbpicked .toolbar h2 { margin: 0; }
+.adsbtip { white-space: pre-line; font-size: 12px !important; border-radius: 6px; }
 .igatemapbox { margin-bottom: var(--s4); }
 .igatedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); vertical-align: middle; }
 .igatedot.digi { width: 12px; height: 12px; background: var(--chart-2); border: 1.5px solid var(--fg); }

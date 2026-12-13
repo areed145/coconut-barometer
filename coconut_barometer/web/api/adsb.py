@@ -3,13 +3,15 @@ broadcast in the clear and the big aggregators publish the same positions."""
 from __future__ import annotations
 
 import math
+import re
 import time
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from ...adsb.feed import Sampler
-from ...aprs.igate import parse_location
+from ...aprs.igate import bin_width, parse_location, weibull_fit
 from ..deps import runtime, session, store
+from .aprs import CELLS, _utc_offset
 from .weather import _window
 
 router = APIRouter(prefix="/api/adsb", tags=["adsb"])
@@ -43,6 +45,46 @@ def track(hex: str = Query(..., min_length=1, max_length=16), start: int | None 
     """One plane's kept positions in order, `start`/`end` (epoch seconds) or the last `hours`."""
     start, end = _window(start, end, hours)
     return {"hex": hex.lower(), "start": start, "end": end, "points": db.adsb_track(hex, start, end)}
+
+
+@router.get("/history")
+def history(start: int | None = None, end: int | None = None, hours: float = Query(24, gt=0, le=24 * 3650),
+            count: str = Query("aircraft", pattern="^(positions|aircraft)$"),
+            cell: str = Query("0.1", pattern="^(" + "|".join(re.escape(c) for c in CELLS) + ")$"),
+            rt=Depends(runtime), db=Depends(store)):
+    """What was kept over the window: totals, positions on a lat/lon grid, and from the receiver: how far planes
+    were (`count=aircraft`: each at its farthest), binned with the Weibull fit whose 90% distance is the effective
+    range (as the igate's), altitude against distance, the farthest planes, and planes per day."""
+    start, end = _window(start, end, hours)
+    dlat, dlon = CELLS[cell]
+    home = receiver_at(rt.cfg, db)
+    out = {"units": rt.cfg["display"]["units"], "now": int(time.time()), "start": start, "end": end, "home": home,
+           "totals": db.adsb_totals(start, end), "days": db.adsb_days(start, end, _utc_offset(db, end)),
+           "cells": {"dlat": dlat, "dlon": dlon,
+                     "rows": [[r["lat"], r["lon"], r["n"], r["aircraft"], r["low"], r["high"]] for r in db.adsb_cells(start, end, dlat, dlon)]}}
+    if not home:
+        return out
+    at = (home["lat"], home["lon"])
+    q = db.adsb_quantiles(at, start, end, count == "aircraft")
+    dist = {"count": count, "n": q["n"], "p50_km": q["p50"], "p90_km": q["p90"], "max_km": q["max"], "fit": None}
+    heights = None
+    if q["n"]:
+        width = bin_width(q["p99"])
+        nbins = max(1, math.ceil(q["p99"] / width + 1e-9))
+        hist = db.adsb_histogram(at, start, end, count == "aircraft", width)
+        counts = [hist.get(i, 0) for i in range(nbins)]
+        dist |= {"bin_km": width, "counts": counts, "beyond": q["n"] - sum(counts), "fit": weibull_fit(width, counts, q["n"])}
+        hw = bin_width(q["max"] or 1, 40)
+        heights = {"bin_km": hw, "rows": [[(r["b"] + 0.5) * hw, r["n"], r["low"], r["mid"], r["high"]] for r in db.adsb_heights(at, start, end, hw)]}
+    return out | {"distance": dist, "heights": heights, "farthest": db.adsb_farthest(at, start, end)}
+
+
+@router.get("/tracks")
+def tracks(start: int | None = None, end: int | None = None, hours: float = Query(24, gt=0, le=24 * 3650),
+           limit: int = Query(60000, ge=1000, le=200000), db=Depends(store)):
+    """Every plane's kept positions over the window, for the map (2D and 3D): thinned evenly to about `limit`."""
+    start, end = _window(start, end, hours)
+    return {"start": start, "end": end} | db.adsb_tracks(start, end, limit)
 
 
 IMPORT_MAX = 20000

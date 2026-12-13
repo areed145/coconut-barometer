@@ -6,10 +6,13 @@
 from __future__ import annotations
 
 import json
+import math
 import time
 
+from .aprs import KM
 from .db import Database
 
+MAX_KM = 700          # farther than a receiver on the ground hears a plane at 45,000 ft: a bad decode, left out of range stats
 COLS = ("hex", "ts", "lat", "lon", "altitude", "ground", "speed", "track", "vrate", "flight", "squawk", "category", "rssi")
 TYPES = ("VARCHAR", "BIGINT", "DOUBLE", "DOUBLE", "DOUBLE", "BOOLEAN", "DOUBLE", "DOUBLE", "DOUBLE", "VARCHAR", "VARCHAR", "VARCHAR", "DOUBLE")
 
@@ -55,3 +58,77 @@ class AdsbStore(Database):
         return [dict(r) for r in self.db.execute(
             f"SELECT {', '.join(COLS)} FROM adsb_positions WHERE hex=? AND ts BETWEEN ? AND ? ORDER BY ts",
             (hexid.lower(), start, end))]
+
+    # ---- the page's window (web/api/adsb.py): epoch seconds start..end ----
+    def adsb_totals(self, start: int, end: int) -> dict:
+        n, planes, first, last, top = self.db.execute(
+            "SELECT COUNT(*), COUNT(DISTINCT hex), MIN(ts), MAX(ts), MAX(altitude) FROM adsb_positions WHERE ts BETWEEN ? AND ?",
+            (start, end)).fetchone()
+        return {"positions": n, "aircraft": planes, "first_ts": first, "last_ts": last, "max_altitude": top}
+
+    def adsb_cells(self, start: int, end: int, dlat: float, dlon: float) -> list[dict]:
+        """Positions counted on a lat/lon grid, each cell by its south-west corner: how many, how many planes, and the
+        lowest and highest altitude seen in it (m, airborne)."""
+        return [dict(r) for r in self.db.execute(
+            "SELECT floor(lat / ?) * ? AS lat, floor(lon / ?) * ? AS lon, COUNT(*) AS n, COUNT(DISTINCT hex) AS aircraft, "
+            "MIN(altitude) AS low, MAX(altitude) AS high FROM adsb_positions WHERE ts BETWEEN ? AND ? GROUP BY 1, 2 ORDER BY n DESC",
+            (dlat, dlat, dlon, dlon, start, end))]
+
+    def adsb_tracks(self, start: int, end: int, limit: int = 60000) -> dict:
+        """Each plane's positions in order, thinned evenly (every k-th per plane, its first and last kept) to about
+        `limit` in all: {"step": k, "tracks": [{hex, flight, pts: [[ts, lat, lon, altitude, ground], …]}]}."""
+        n = self.db.execute("SELECT COUNT(*) FROM adsb_positions WHERE ts BETWEEN ? AND ?", (start, end)).fetchone()[0]
+        k = max(1, math.ceil(n / max(1, limit)))
+        rows = self.db.execute(
+            "SELECT hex, ts, lat, lon, altitude, ground, flight FROM (SELECT *, row_number() OVER w AS i, count(*) OVER (PARTITION BY hex) AS c "
+            "FROM adsb_positions WHERE ts BETWEEN ? AND ? WINDOW w AS (PARTITION BY hex ORDER BY ts)) "
+            "WHERE (i - 1) % ? = 0 OR i = c ORDER BY hex, ts", (start, end, k)).fetchall()
+        tracks, cur = [], None
+        for h, ts, lat, lon, alt, ground, flight in rows:
+            if not cur or cur["hex"] != h:
+                cur = {"hex": h, "flight": None, "pts": []}
+                tracks.append(cur)
+            cur["flight"] = flight or cur["flight"]
+            cur["pts"].append([ts, lat, lon, None if alt is None else round(alt), 1 if ground else 0])
+        return {"step": k, "positions": n, "tracks": tracks}
+
+    def _adsb_km(self, per_plane: bool) -> str:
+        """The distances (km) from the receiver (?, ?, ? = lat, lat, lon) of the window's positions (start, end after
+        those), believable ones only; with per_plane, each plane's farthest."""
+        rows = (f"SELECT * FROM (SELECT hex, ts, lat, lon, altitude, flight, {KM} AS km FROM adsb_positions "
+                f"WHERE ts BETWEEN ? AND ?) WHERE km <= {MAX_KM}")
+        return f"SELECT max(km) AS km FROM ({rows}) GROUP BY hex" if per_plane else rows
+
+    def adsb_quantiles(self, at: tuple[float, float], start: int, end: int, per_plane: bool) -> dict:
+        lat, lon = at
+        return dict(self.db.execute(
+            f"SELECT COUNT(*) AS n, quantile_cont(km, 0.5) AS p50, quantile_cont(km, 0.9) AS p90, quantile_cont(km, 0.99) AS p99, "
+            f"max(km) AS max FROM ({self._adsb_km(per_plane)})", (lat, lat, lon, start, end)).fetchone())
+
+    def adsb_histogram(self, at: tuple[float, float], start: int, end: int, per_plane: bool, width: float) -> dict[int, int]:
+        """{bin: count}, bin i holding [i·width, (i+1)·width) km."""
+        lat, lon = at
+        return {int(r[0]): r[1] for r in self.db.execute(
+            f"SELECT floor(km / ?) AS b, COUNT(*) FROM ({self._adsb_km(per_plane)}) GROUP BY 1", (width, lat, lat, lon, start, end))}
+
+    def adsb_heights(self, at: tuple[float, float], start: int, end: int, width: float) -> list[dict]:
+        """Altitude against distance: per distance bin, the lowest, median and highest altitude heard (m, airborne).
+        The lowest traces the radio horizon: nearer the ground than that, the curve of the earth hides a plane."""
+        lat, lon = at
+        return [dict(r) for r in self.db.execute(
+            f"SELECT floor(km / ?) AS b, COUNT(*) AS n, MIN(altitude) AS low, quantile_cont(altitude, 0.5) AS mid, MAX(altitude) AS high "
+            f"FROM ({self._adsb_km(False)}) WHERE altitude IS NOT NULL GROUP BY 1 ORDER BY 1", (width, lat, lat, lon, start, end))]
+
+    def adsb_farthest(self, at: tuple[float, float], start: int, end: int, limit: int = 15) -> list[dict]:
+        """The planes heard farthest away, each at its farthest position."""
+        lat, lon = at
+        return [dict(r) for r in self.db.execute(
+            f"SELECT hex, max(flight) AS flight, arg_max(ts, km) AS ts, arg_max(lat, km) AS lat, arg_max(lon, km) AS lon, "
+            f"arg_max(altitude, km) AS altitude, max(km) AS km, COUNT(*) AS positions FROM ({self._adsb_km(False)}) "
+            f"GROUP BY hex ORDER BY km DESC LIMIT ?", (lat, lat, lon, start, end, limit))]
+
+    def adsb_days(self, start: int, end: int, offset: int = 0) -> list[list]:
+        """Per local day (UTC + `offset` seconds): ["YYYY-MM-DD", planes, positions]."""
+        return [[time.strftime("%Y-%m-%d", time.gmtime(r[0] * 86400)), r[1], r[2]] for r in self.db.execute(
+            "SELECT CAST(floor((ts + ?) / 86400) AS BIGINT) AS d, COUNT(DISTINCT hex), COUNT(*) FROM adsb_positions "
+            "WHERE ts BETWEEN ? AND ? GROUP BY 1 ORDER BY 1", (offset, start, end))]
