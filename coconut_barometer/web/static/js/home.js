@@ -1,5 +1,5 @@
 // The home page (#/): a large link per public section, each with a glance at what's there now (the newest
-// photo, each station's weather, the radar, when each tracked callsign was last heard, the latest music; signed in, visitors too); signed in, the private pages
+// photo, each station's weather, the radar, when each tracked callsign was last heard, the planes in the air, the latest music; signed in, visitors too); signed in, the private pages
 // in a row below. Each glance loads on its own, and a card whose glance can't load keeps its description.
 import { html, useState, useEffect, api, num, ago, pick, every, shade, useThemeTick, isDark, today, dayLabel, photosLink, HealthPanel,
   StatusDot } from "./lib.js";
@@ -112,6 +112,33 @@ function AprsCard() {
   return html`<${Section} href="#/aprs" title="APRS" line="Positions heard on APRS-IS, and the igate's reach" bg=${html`<${Rings} />`}>
     ${(d?.callsigns || []).map((c) => html`<div class="glance-row" key=${c.callsign}>
       <b>${c.callsign}</b><span class="muted">${c.last ? `heard ${ago(c.last.ts)}` : "not heard yet"}</span></div>`)}<//>`;
+}
+
+// A radar scope from the corner: each plane in the air now as an arrow, at its bearing and distance from the
+// receiver (to 300 km), colored by altitude along the site gradient. Bearings and distances only: no map, no place.
+const SCOPE_KM = 300;
+function Scope({ blips }) {
+  useThemeTick();
+  return html`<svg class="homebg scope" viewBox="-100 -100 200 200" aria-hidden="true">
+    ${[33, 66, 100].map((r) => html`<circle key=${r} r=${r} />`)}<line x1="-100" x2="100" /><line y1="-100" y2="100" />
+    ${(blips || []).filter((b) => b[1] <= SCOPE_KM).map(([deg, km, trk, alt], i) => {
+      const a = (deg * Math.PI) / 180, d = (km / SCOPE_KM) * 100;
+      return html`<path key=${i} class="blip" d="M0,-6L4.5,5L0,2.5L-4.5,5Z" fill=${alt == null ? "var(--muted)" : shade(alt / 12500)}
+        transform=${`translate(${(Math.sin(a) * d).toFixed(1)},${(-Math.cos(a) * d).toFixed(1)}) rotate(${Math.round(trk || 0)})`} />`;
+    })}<circle class="dot" r="3" />
+  </svg>`;
+}
+
+function AdsbCard() {
+  const d = useGlance("/api/adsb/glance", 15000);
+  if (d && d.state === "off" && !d.planes_24h) return null;          // no receiver set up
+  const u = d?.units, ft = (m) => (u === "imperial" ? `${num(Math.round(m / 0.3048 / 100) * 100)} ft` : `${num(Math.round(m / 10) * 10)} m`);
+  const f = d?.farthest_24h;
+  return html`<${Section} href="#/adsb" title="ADS-B" line="The planes overhead, in 2D and 3D, and how far the receiver hears"
+    bg=${html`<${Scope} blips=${d?.blips} />`}>
+    ${d && html`<div class="glance-row"><b>${num(d.airborne)}</b><span>in the air now${d.highest != null ? ` · highest ${ft(d.highest)}` : ""}</span></div>
+      <div class="glance-row"><span>${num(d.planes_24h)} planes in 24 hours</span></div>
+      ${f && html`<div class="glance-row"><span class="muted">farthest ${show(u, "dist", f.km, 0)}${f.flight ? ` · ${f.flight}` : ""}</span></div>`}`}<//>`;
 }
 
 // The last tracks played, one at a time: each album cover fades into the next. Public; the covers are only these
@@ -256,10 +283,10 @@ export function Home({ session, pending, queued, health }) {
     <header class="home-head">
       <img class="logo hero" src="/static/img/logo-320.png" width="200" height="195" alt="" />
       <h1 class="site-name">Coconut Barometer</h1>
-      <p class="muted">Photos, live weather, APRS radio and music, in one place.</p>
+      <p class="muted">Photos, live weather, APRS radio, the planes overhead and music, in one place.</p>
     </header>
     <nav class="homecards" aria-label="Sections">
-      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}${session && html`<${FuzerCard} />`}
+      <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${AdsbCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}${session && html`<${FuzerCard} />`}
     </nav>
     <${HealthPanel} health=${health} fix=${session} />
     <${Highlights} />

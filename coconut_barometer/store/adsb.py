@@ -132,3 +132,6 @@ class AdsbStore(Database):
         return [[time.strftime("%Y-%m-%d", time.gmtime(r[0] * 86400)), r[1], r[2]] for r in self.db.execute(
             "SELECT CAST(floor((ts + ?) / 86400) AS BIGINT) AS d, COUNT(DISTINCT hex), COUNT(*) FROM adsb_positions "
             "WHERE ts BETWEEN ? AND ? GROUP BY 1 ORDER BY 1", (offset, start, end))]
+
+    def adsb_planes(self, start: int, end: int) -> int:
+        return self.db.execute("SELECT COUNT(DISTINCT hex) FROM adsb_positions WHERE ts BETWEEN ? AND ?", (start, end)).fetchone()[0]

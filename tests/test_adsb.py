@@ -245,6 +245,15 @@ class ApiTest(unittest.TestCase):
         again = self.c.post("/api/adsb/import", json={"rows": rows}, headers={"X-CSRF-Token": csrf}).json()
         self.assertEqual(again["kept"], 0)
 
+    def test_glance_has_no_places(self):
+        with self.c as c:      # the runtime started, the feed unreachable: nothing in the air
+            d = c.get("/api/adsb/glance").json()
+        self.assertEqual((d["airborne"], d["blips"]), (0, []))
+        self.assertNotIn("lat", str(d))
+        from coconut_barometer.web.api.adsb import _blip
+        b = _blip({"lat": 30.0, "lon": -95.0}, {"lat": 30.0899, "lon": -95.0, "track": 90.0, "altitude": 3000.0})
+        self.assertEqual((round(b[0]), round(b[1]), b[2], b[3]), (0, 10, 90.0, 3000.0))
+
     def test_history_and_tracks(self):
         d = self.c.get("/api/adsb/history", params={"start": NOW - 60, "end": NOW + 60, "cell": "0.25"}).json()
         self.assertEqual(d["totals"]["positions"], 1)
