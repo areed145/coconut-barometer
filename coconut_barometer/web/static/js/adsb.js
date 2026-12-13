@@ -9,6 +9,7 @@ import { Period, dates, periodSpan, periodName, usePeriod } from "./period.js";
 import { RangeChart, Plot } from "./igate.js";
 import { compass } from "./units.js";
 import { AdsbMap, altText, paths } from "./adsb_map.js";
+import { overflights } from "./adsb_transit.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Live: the planes in the air now, each with its current flight (the last 6 hours' tracks, refreshed every 30 s);
@@ -120,6 +121,10 @@ export function Adsb() {
   const [tracks, setTracks] = useState(null);
   const [live, setLive] = useState(null);
   const [sel, setSel] = useState(null);
+  const [hide, setHide] = useState(() => { try { return localStorage.getItem("adsb:hide-through") === "1"; } catch { return false; } });
+  const hideThrough = (on) => { setHide(on); try { localStorage.setItem("adsb:hide-through", on ? "1" : "0"); } catch { /* this visit only */ } };
+  // Planes just passing through (high, level and straight: adsb_transit.js), hidden from the map when asked
+  const through = useMemo(() => overflights(tracks, live?.aircraft), [tracks, live]);
   useEffect(() => {
     let alive = true;
     const load = () => api("/api/adsb/live").then((x) => alive && setLive(x)).catch(() => {});
@@ -164,6 +169,9 @@ export function Adsb() {
         <select aria-label="Grid cell" value=${cell} onChange=${(e) => setCell(e.target.value)}>
           ${CELLS.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
         </select></label>`}
+      ${(view !== "cells" || period === "live") && html`<label class="muted small" title="Planes that stayed above 18,000 ft, level and straight the whole time they were heard: airliners crossing between other cities">
+        <input type="checkbox" checked=${hide} onChange=${(e) => hideThrough(e.target.checked)} /> Hide overflights
+        ${hide && html` (${num(period === "live" ? through.hexes.size : through.paths.size)} hidden)`}</label>`}
     </div>
     <div class="kpis">
       <${Tile} label="In the air now" value=${num(air.filter((a) => a.lat != null).length)} note=${feed?.state === "reading" ? `${num(air.length)} heard` : feed?.state || "…"} />
@@ -174,7 +182,8 @@ export function Adsb() {
       <${Tile} label="Farthest" value=${len(d.units, dist?.max_km)} note=${dist?.p90_km != null ? `90% within ${len(d.units, dist.p90_km)}` : ""} />
     </div>
     ${quiet && html`<p class="muted">Nothing kept yet.${signedIn() ? html` Set the receiver's feed under <a href="#/settings/adsb">Settings → ADS-B</a>.` : ""}</p>`}
-    <${AdsbMap} tracks=${tracks} live=${air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
+    <${AdsbMap} tracks=${hide && tracks ? tracks.filter((p) => !through.paths.has(p)) : tracks}
+      live=${hide ? air.filter((a) => !through.hexes.has(a.hex)) : air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
     ${sel && html`<${Picked} hex=${sel} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
     ${dist && html`<div class="card">
       <h2>How far</h2>
