@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from ..errors import caught, reporter
 from ..store import SchemaTooNew
 from ..store.db import SLOW_SECONDS, Watchdog, running
-from .api import admin, analytics, aprs, auth, gallery, home, maps, music, push, review, setup, status, sync, visitors, weather
+from .api import admin, adsb, analytics, aprs, auth, gallery, home, maps, music, push, review, setup, status, sync, visitors, weather
 from .deps import session
 from . import assets, digest, fuzer, grafana, share
 from .runtime import Runtime
@@ -131,7 +131,7 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
         reporter.report(exc, f"{request.method} {request.url.path}")
         return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
 
-    for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, push, admin, visitors, music):
+    for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, adsb, push, admin, visitors, music):
         app.include_router(module.router)
     app.include_router(auth.access_router)  # /auth/access: a session from Cloudflare Access's token (web/access.py)
     app.include_router(grafana.router)     # the Grafana Home card and page (links out to Grafana), /grafana/ redirects

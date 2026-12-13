@@ -25,6 +25,7 @@ from ..weather.qc.sampler import QcService
 from ..weather.radar import RadarService
 from ..weather.service import WeatherService
 from ..weather.snapshot import Snapshots
+from ..adsb.service import AdsbService
 from ..aprs.service import AprsService
 from ..store import Store
 from ..vision.models import Models
@@ -47,6 +48,7 @@ class Runtime:
                                 process_kw=process_kw)
         self.weather = self.review.weather = WeatherService(cfg, self.db_path)
         self.aprs = AprsService(cfg, self.db_path)
+        self.adsb = AdsbService(cfg, self.db_path)   # the ADS-B receiver's feed, for the ADS-B page
         self.radar = RadarService(cfg, self.db_path)
         self.snapshots = Snapshots(self.radar, self.db_path)   # Home's Radar card (#77)
         self.qc = QcService(cfg, self.radar)          # station QC's reference samples and checks (#105)
@@ -125,6 +127,7 @@ class Runtime:
         # The weather stream (it waits for a token and for stations); each connect asks for a REST gap-fill.
         self.weather.start_stream(self._stop, on_connect=self.review.wx_sync)
         self.aprs.start_stream(self._stop)          # APRS-IS: positions of the callsigns in Settings → APRS
+        self.adsb.start(self._stop)                 # the ADS-B receiver's aircraft.json (Settings → ADS-B)
         self.radar.start(self._stop, self.store)     # MRMS and nationwide storm cells (weather/radar.py)
         if local.on():                              # station QC is the server's job: not sampled locally
             local.held("sampling for station QC")

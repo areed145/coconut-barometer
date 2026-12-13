@@ -13,6 +13,7 @@ One connection, methods grouped by area:
   settings.py    admin-page settings, encrypted API keys, the change history
   weather.py     WeatherFlow stations and observations
   aprs.py        APRS positions heard for the tracked callsigns, and the packets the igate gated
+  adsb.py        ADS-B positions from the receiver's feed
   visitors.py    the site's own visitors: page views, link previews, and each day's totals once pruned
   music.py       Apple Music listening history
 
@@ -48,6 +49,7 @@ Tables
                    near the stations; qc_runs: each check's results, qc_flags: the periods they flagged (weather/qc/)
   aprs_positions   each position packet heard from a tracked callsign
   aprs_igate       each packet APRS-IS credits the igate with gating: who, where (if it said), heard direct or not
+  adsb_positions   a sample of each aircraft's positions from the ADS-B receiver (every 15 s, and its turns and climbs)
   site_hits        each page view of this site (no IPs: a visitor is a hash salted per day), for visitors.keep_days
   site_days        each day's visitors and page views, once its site_hits are pruned
   music_tracks     each Apple Music track seen; music_plays: each play found, with its estimated time (apple_music.py)
@@ -59,6 +61,7 @@ from __future__ import annotations
 
 from .analytics import AnalyticsStore
 from .alerts import AlertsStore
+from .adsb import AdsbStore
 from .aprs import AprsStore
 from .auth import AuthStore
 from .cache import CacheStore
@@ -78,7 +81,7 @@ __all__ = ["Store", "Database", "SCHEMA_VERSION", "SchemaTooNew"]
 
 
 class Store(LibraryStore, CacheStore, QueueStore, EngagementStore, StatsStore, AuthStore, AlertsStore,
-            GalleryStore, AnalyticsStore, SettingsStore, WeatherStore, QcStore, AprsStore, VisitorsStore, MusicStore):
+            GalleryStore, AnalyticsStore, SettingsStore, WeatherStore, QcStore, AprsStore, AdsbStore, VisitorsStore, MusicStore):
     def counts(self) -> dict[str, int]:
         q = lambda sql: self.db.execute(sql).fetchone()[0]
         return {
