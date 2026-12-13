@@ -49,7 +49,7 @@ CREATE TABLE IF NOT EXISTS qc_fronts (valid BIGINT PRIMARY KEY, analysis TEXT);
 CREATE TABLE IF NOT EXISTS qc_flags (device_id BIGINT, suite TEXT, start BIGINT, "end" BIGINT, what TEXT);
 CREATE TABLE IF NOT EXISTS qc_runs (device_id BIGINT, suite TEXT, run_at BIGINT, start BIGINT, "end" BIGINT, status TEXT, metrics TEXT, PRIMARY KEY (device_id, suite, run_at));
 CREATE TABLE IF NOT EXISTS aprs_positions (callsign TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, speed DOUBLE, course DOUBLE, symbol TEXT, comment TEXT, path TEXT, raw TEXT, PRIMARY KEY (callsign, ts));
-CREATE TABLE IF NOT EXISTS adsb_positions (hex TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, ground BOOLEAN, speed DOUBLE, track DOUBLE, vrate DOUBLE, flight TEXT, squawk TEXT, category TEXT, rssi DOUBLE, PRIMARY KEY (hex, ts));
+CREATE TABLE IF NOT EXISTS adsb_positions (hex TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, altitude DOUBLE, ground BOOLEAN, speed DOUBLE, track DOUBLE, vrate DOUBLE, flight TEXT, squawk TEXT, category TEXT, rssi DOUBLE);
 CREATE TABLE IF NOT EXISTS aprs_igate (igate TEXT, callsign TEXT, ts BIGINT, lat DOUBLE, lon DOUBLE, direct BOOLEAN, format TEXT, path TEXT, raw TEXT, altitude DOUBLE, symbol TEXT, comment TEXT, tocall TEXT);
 CREATE TABLE IF NOT EXISTS users (username TEXT PRIMARY KEY, password_hash TEXT, created_at BIGINT, updated_at BIGINT);
 CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, username TEXT, csrf TEXT, created_at BIGINT, expires_at BIGINT, last_seen BIGINT, ip TEXT, user_agent TEXT);
@@ -375,7 +375,7 @@ class Connection:
         self.raw.close()
 
 
-SCHEMA_VERSION = 21
+SCHEMA_VERSION = 22
 
 
 def is_sqlite_file(path) -> bool:
@@ -415,6 +415,14 @@ class Database:
     def close(self):
         self.db.close()
 
+    def _adsb_without_key(self):
+        if not self.db.execute("SELECT 1 FROM duckdb_tables() WHERE table_name = 'adsb_positions'").fetchone():
+            return
+        with self.db:
+            self.db.execute("CREATE TABLE adsb_v22 AS SELECT * FROM adsb_positions ORDER BY ts")
+            self.db.execute("DROP TABLE adsb_positions")
+            self.db.execute("ALTER TABLE adsb_v22 RENAME TO adsb_positions")
+
     def migrate(self):
         self.db.execute("CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)")
         version = int(self.get_meta("schema_version", 0))
@@ -434,6 +442,8 @@ class Database:
             with self.db:                       # applied and rejected leave it; failed and "nothing to change" wait in it
                 self.db.execute("DELETE FROM queue WHERE status IN ('applied', 'rejected')")
                 self.db.execute("UPDATE queue SET status='pending' WHERE status IN ('none', 'failed')")
+        if 0 < version < 22:                    # v22: adsb_positions without its primary key: DuckDB keeps that index in
+            self._adsb_without_key()            # memory, and inserting under it ran out (adsb_save keeps one per hex and ts)
         self.db.executescript(SCHEMA)           # every statement is IF NOT EXISTS: nothing changes once it's there
         if 0 < version < 7:                     # v7: whether a photo's location is public on Flickr (filled by the next sync)
             self.db.execute("ALTER TABLE photos ADD COLUMN IF NOT EXISTS geo_public INTEGER")

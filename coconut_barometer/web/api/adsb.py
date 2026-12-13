@@ -75,6 +75,4 @@ def import_positions(rows: list[dict] = Body(..., embed=True, max_length=IMPORT_
     if rows and not clean:
         raise HTTPException(422, "no usable positions")
     keep = Sampler(float(rt.cfg["adsb"].get("sample_seconds") or 15)).pick(clean)
-    before = db.adsb_summary()["positions"]
-    db.adsb_save(keep)
-    return {"received": len(rows), "usable": len(clean), "kept": db.adsb_summary()["positions"] - before}
+    return {"received": len(rows), "usable": len(clean), "kept": db.adsb_save(keep)}
