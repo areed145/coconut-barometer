@@ -1,7 +1,7 @@
 """Questions about your listening, answered by Claude over your own artist graph (#/music/explore, issue #204 step 2).
 
 You ask "what connects my bluegrass and my jazz?" and Claude answers by calling tools over the explorer's whole graph
-(music_explore.Whole): find artists by profile, an artist's details and links, a neighbourhood, the chain between two
+(music_explore.Whole): find artists by profile, an artist's details and links, a neighborhood, the chain between two
 artists, the records behind one link, who MusicBrainz credits on a song or album, and what you played or found in a
 period. It ends by calling show_answer with a short answer and the artists
 and links behind it, which the page lights up.

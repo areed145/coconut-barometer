@@ -28,7 +28,7 @@ SECTIONS = [
                              "visitors and no IP address is stored: each is counted by a fingerprint that changes "
                              "every day, with the city, region and country their address gives. Your own visits "
                              "aren't counted on any device you've signed in on."),
-    ("web", "Server", "The settings in grey protect the server itself and stay in config.yaml or the environment."),
+    ("web", "Server", "The settings in gray protect the server itself and stay in config.yaml or the environment."),
 ]
 
 

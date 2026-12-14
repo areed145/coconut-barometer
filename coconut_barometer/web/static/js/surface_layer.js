@@ -14,7 +14,7 @@ import { rampColor, rampRGB, rampGradient } from "./ramp.js";
 export const TEMP_STOPS = [[-20, "#6a1b9a"], [0, "#3949ab"], [20, "#1e88e5"], [32, "#4fc3f7"], [45, "#26a69a"], [55, "#66bb6a"],
   [65, "#d4e157"], [75, "#fdd835"], [85, "#fb8c00"], [95, "#e53935"], [105, "#ad1457"], [115, "#6d0f2a"]]
   .map(([f, color]) => ({ at: (f - 32) / 1.8, color }));
-// The wind's, in m/s: grey calm, blue and green light, yellow to red strong.
+// The wind's, in m/s: gray calm, blue and green light, yellow to red strong.
 export const WIND_STOPS = [[0, "#90a4ae"], [2, "#4fc3f7"], [5, "#43a047"], [8, "#fdd835"], [11, "#fb8c00"], [15, "#e53935"], [20, "#ad1457"]]
   .map(([at, color]) => ({ at, color }));
 export const RH_STOPS = [[0, "#a66b00"], [20, "#fdd835"], [40, "#a5d6a7"], [60, "#4fc3f7"], [80, "#1976d2"], [100, "#4a148c"]]

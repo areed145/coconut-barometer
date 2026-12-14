@@ -67,7 +67,7 @@ function Calendar({ kind = "runs", runs, selected }) {
   useEffect(() => { setMonth(selected.slice(0, 7)); }, [selected]);
   const [y, m] = month.split("-").map(Number);
   const first = new Date(y, m - 1, 1), days = new Date(y, m, 0).getDate();
-  const lead = (first.getDay() + 6) % 7;                // weeks start Monday
+  const lead = first.getDay();                          // weeks start Sunday
   const pad = (n) => String(n).padStart(2, "0");
   const shift = (k) => { const d = new Date(y, m - 1 + k, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
   const months = new Set(runs.map((r) => r.date.slice(0, 7)));
@@ -81,7 +81,7 @@ function Calendar({ kind = "runs", runs, selected }) {
       <button aria-label="Next month" disabled=${month >= newest} onClick=${() => shift(1)}>›</button>
     </div>
     <div class="digest-cal-grid">
-      ${["M", "T", "W", "T", "F", "S", "S"].map((d, i) => html`<span key=${"h" + i} class="digest-cal-dow">${d}</span>`)}
+      ${["S", "M", "T", "W", "T", "F", "S"].map((d, i) => html`<span key=${"h" + i} class="digest-cal-dow">${d}</span>`)}
       ${cells.map((d, i) => {
         if (!d) return html`<span key=${"b" + i}></span>`;
         const r = byDay[d], n = +d.slice(8);

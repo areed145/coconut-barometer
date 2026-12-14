@@ -49,7 +49,7 @@ function ahead(lat, lon, deg, km) {
   return [p2 / r, l2 / r];
 }
 
-// Each fitted sector's arc at radius pick(row), joined to its neighbours' where they're fitted too: [[from°, km], …] runs.
+// Each fitted sector's arc at radius pick(row), joined to its neighbors' where they're fitted too: [[from°, km], …] runs.
 function outline(rows, pick) {
   const n = rows.length, width = 360 / n, runs = [];
   const start = rows.findIndex((r) => !pick(r));       // begin after a gap, so no run wraps past north half-drawn
@@ -278,7 +278,7 @@ const COMPASS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW",
 const direction = (sector, n) => COMPASS16[(sector * 16) / n];
 
 // One wedge per sector out to its effective range, a dashed line at its 50%, and sectors without enough packets
-// greyed out to the edge. North up, clockwise.
+// grayed out to the edge. North up, clockwise.
 function Polar({ s, units }) {
   const size = 320, c = size / 2, R = c - 22, n = s.rows.length, w = 360 / n;
   const k = units === "imperial" ? MI : 1, unit = units === "imperial" ? "mi" : "km";
@@ -320,7 +320,7 @@ function Directions({ s, units, n, setN }) {
     ${s.rows.length ? html`<div class="igatedirs">
       <div><${Polar} s=${s} units=${units} />
         <p class="muted small">Filled: each sector's effective range (90% of its fit), also outlined on the map. Dashed: half
-          within. Grey: fewer than ${s.min_packets} packets, not enough for a fit.</p></div>
+          within. Gray: fewer than ${s.min_packets} packets, not enough for a fit.</p></div>
       <div class="tablewrap"><table class="data"><thead><tr><th>Direction</th><th class="num">Packets</th><th class="num">Median</th>
         <th class="num">Effective range</th></tr></thead><tbody>
         ${s.rows.map((r) => html`<tr key=${r.sector}><td>${direction(r.sector, n)}</td><td class="num">${num(r.n)}</td>

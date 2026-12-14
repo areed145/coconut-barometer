@@ -129,7 +129,7 @@ def clean(dbz: np.ndarray, speck_px: int = SPECK_PX, floor: float = MIN_DBZ) -> 
 def encode(field: dict, z: np.ndarray, smooth: float, thin: int, q: int, bands=None) -> list[list]:
     """The map's shapes at one level of detail: for each BAND_STEP dBZ level (or each of `bands`: the rain totals'
     mm, qpe.py), everything at that level *or above*
-    (so the bands are drawn stacked, lowest first, and neighbours can't show a seam between them: #67), as
+    (so the bands are drawn stacked, lowest first, and neighbors can't show a seam between them: #67), as
     [dbz, [poly, ...]], each poly as shapes.py has it, in whole 1/q degrees. The text is made once, here: a request
     picks the polys in view and joins their texts (view())."""
     import contourpy

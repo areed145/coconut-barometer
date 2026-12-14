@@ -7,7 +7,7 @@ import { Kpi, Bars, Heatmap } from "./viz.js";
 import { Period, periodParams, periodName, periodFile, usePeriod } from "./period.js";
 
 const ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const HOURS = [...Array(24).keys()].map(String);
 const hours = (minutes) => (minutes >= 600 ? Math.round(minutes / 60) : Math.round(minutes / 6) / 10);
 const when = (ts) => new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -167,7 +167,7 @@ export function Stats() {
     <div class="cols"><${Top} title="Top artists" rows=${d.artists} /><${Top} title="Top songs" rows=${d.tracks} /></div>
     <div class="cols"><${Top} title="Top albums" rows=${d.albums} /><${Top} title="Genres" rows=${d.genres} covers=${false} /></div>
     <h2 class="section">Patterns</h2>
-    <div class="card"><h2>When you listen</h2><${Heatmap} cells=${d.heat} rows=${WEEK} cols=${HOURS} unit="plays" /></div>
+    <div class="card"><h2>When you listen</h2><${Heatmap} cells=${[d.heat[6], ...d.heat.slice(0, 6)]} rows=${WEEK} cols=${HOURS} unit="plays" /></div>
     <${RainOrShine} period=${period} />
     <h2 class="section">Covers and colors</h2>
     <${ColorStrip} bands=${d.strip} />

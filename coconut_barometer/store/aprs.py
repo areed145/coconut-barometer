@@ -172,7 +172,7 @@ class AprsStore(Database):
             (igate, since, until, metres))]
 
     def _igate_sectored(self, sectors: int) -> str:
-        """Each packet's distance (km) and sector of bearing from the igate (sector 0 centred on north), for
+        """Each packet's distance (km) and sector of bearing from the igate (sector 0 centered on north), for
         igate_sectors. Takes lat, lat, lon, lon, lat, lat, lon, then igate, start, end, direct."""
         half = 180 / sectors
         return (f"SELECT {KM} AS km, CAST(floor((({BEARING}) + {half}) % 360 / {2 * half}) AS INTEGER) AS sector "

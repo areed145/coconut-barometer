@@ -177,7 +177,7 @@ function CallCard({ c, i, units, now, track, win }) {
         <div class="aprsstats">
           <${Stat} label="Altitude" value=${show(units, "height", p.altitude)} />
           <${Stat} label="Beacons" value=${t.every ? `every ${span(t.every)}` : "–"} note=${`${t.n} in ${win}`} />
-          <${Stat} label="Travelled" value=${t.n > 1 ? dist(units, t.km) : "–"} note=${`in ${win}`} />
+          <${Stat} label="Traveled" value=${t.n > 1 ? dist(units, t.km) : "–"} note=${`in ${win}`} />
           <${Stat} label="Top speed" value=${t.top > 0.5 ? show(units, "speed", t.top) : "–"} note=${`in ${win}`} />
           <${Stat} label="Position" value=${place(p)} note=${when(p.ts)} wide />
           <${Stat} label="Kept" value=${`${c.positions} positions`} note=${`since ${when(c.first_ts)}`} />

@@ -150,7 +150,7 @@ def igate_sectors(start: int | None = None, end: int | None = None, hours: float
                   direct: bool = True, sectors: int = Query(8, ge=8, le=16, multiple_of=8),
                   rt=Depends(runtime), db=Depends(store)):
     """Range by direction (#115): the packets with a position, by bearing from the igate in 8 or 16 sectors (the
-    first centred on north), each with its own Weibull fit; a sector with fewer than MIN_SECTOR has no fit."""
+    first centered on north), each with its own Weibull fit; a sector with fewer than MIN_SECTOR has no fit."""
     gate = rt.aprs.igate()
     start, end = _window(start, end, hours)
     out = {"igate": gate, "start": start, "end": end, "sectors": sectors, "min_packets": MIN_SECTOR, "rows": []}

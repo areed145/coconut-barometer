@@ -4,7 +4,7 @@
 // kind. Cluster shapes, when on, are a soft field behind each cluster's artists. The layout keeps each artist's
 // place when the range, the number drawn or the kinds shown change, or MusicBrainz fills in more links, so the network
 // moves to its new shape instead of starting over. Wheel or pinch to zoom, drag the background to pan, drag an artist
-// to pull it, click to see its connections, double-click to zoom to its neighbours.
+// to pull it, click to see its connections, double-click to zoom to its neighbors.
 import { html, useState, useEffect, useRef, useMemo, api, num, toast, every, useThemeTick } from "./lib.js";
 import { Period, periodParams, periodName } from "./period.js";
 
@@ -565,7 +565,7 @@ export function ArtistNetwork({ focus, period, setPeriod, lead }) {
   return html`${toolbar}
     <div class="card"><h2>Artist network, ${periodName(period)}</h2>
       <p class="muted small">${num(g.nodes.length)} of ${num(g.total_artists)} artists, sized by plays and colored by cluster. Scroll or pinch to zoom, drag to pan or pull an artist,
-        click for its connections, double-click to zoom to its neighbours.</p>
+        click for its connections, double-click to zoom to its neighbors.</p>
       <${NetOptions} graph=${g} kinds=${kinds} setKinds=${setKinds} look=${look} />
       <${Network} graph=${g} kinds=${kinds} selected=${selected} setSelected=${setSelected} cluster=${cluster} focusOn=${focusOn} lines=${look.lines} shapes=${look.shapes} />
       ${selected && g.nodes.some((n) => n.id === selected) && html`<${Detail} graph=${g} id=${selected} kinds=${kinds} go=${go}

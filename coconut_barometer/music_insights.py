@@ -2,7 +2,7 @@
 monthly palettes from the covers' colors, a trip's soundtrack, and what's played more on rainy days.
 
 Colors are Apple's bgColor for each cover. Plain averages of many covers turn to brown, so a blend counts each by how
-colorful it is, and the strip stays recognisably the music of that week."""
+colorful it is, and the strip stays recognizably the music of that week."""
 from __future__ import annotations
 
 import colorsys
@@ -77,7 +77,7 @@ def strip(rows: list[dict], zone, days: int) -> list[dict]:
     for r in rows:
         if r["bg_color"]:
             d = dt.datetime.fromtimestamp(r["played_at"], zone).date()
-            bands[d - dt.timedelta(d.weekday()) if weekly else d][r["bg_color"]] += 1
+            bands[d - dt.timedelta((d.weekday() + 1) % 7) if weekly else d][r["bg_color"]] += 1
     return [{"start": d.isoformat(), "color": blend(c), "plays": sum(c.values())} for d, c in sorted(bands.items())]
 
 

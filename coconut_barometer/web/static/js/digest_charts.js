@@ -1,6 +1,6 @@
 // The digest's charts that aren't over a time or hour axis (charts.py in the homelab repo: heat, range, timeline,
-// bars, scatter; and the weather report's rose, weather.py), drawn as SVG to sit beside the uPlot ones: the same theme colours, recessive grid, axis text in
-// --muted, and a hover readout for every mark. Series colours come with the data (the site's chart palette).
+// bars, scatter; and the weather report's rose, weather.py), drawn as SVG to sit beside the uPlot ones: the same theme colors, recessive grid, axis text in
+// --muted, and a hover readout for every mark. Series colors come with the data (the site's chart palette).
 import { html, useState, useEffect, useRef } from "./lib.js";
 
 const TZ = "America/Chicago";
