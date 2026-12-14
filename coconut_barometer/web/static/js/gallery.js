@@ -623,7 +623,7 @@ function LightboxView({ photos, index, onIndex, onClose, onNearEnd, autoplay = f
   const big = photo.src || pick(p.sizes, STANDIN);
   const shown = !!photo.src;                        // this photo's own full size is in (if not yet the zoomed one)
   useEffect(() => { if (shown) preload(); }, [p.id, shown]);
-  // Once this image is in, fetch the neighbours' (the next two the way we're going, one the other way) so the next
+  // Once this image is in, fetch the neighbors' (the next two the way we're going, one the other way) so the next
   // arrow press shows a photo at once (#131). Never the zoom sizes: they're large, and the next photo opens unzoomed.
   const preload = () => {
     const step = index < was.current ? -1 : 1;

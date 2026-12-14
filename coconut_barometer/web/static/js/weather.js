@@ -321,7 +321,7 @@ function Calendar({ days, unit }) {
   const lo = metric === "high" || metric === "low" ? Math.min(...seen) : 0, hi = Math.max(...seen);
   const tone = (v) => metric === "rain" ? (v > 0 ? shade(logShare(v, hi)) : "var(--line)") : shade(hi > lo ? (v - lo) / (hi - lo) : 1);
   const at = (date) => new Date(date + "T12:00:00");
-  const first = at(days[0].date), lead = (first.getDay() + 6) % 7;       // weeks start on Monday
+  const first = at(days[0].date), lead = first.getDay();                 // weeks start on Sunday
   const pos = (date) => { const i = Math.round((at(date) - first) / 86400000) + lead; return [Math.floor(i / 7), i % 7]; };
   const P = 12, L = 18, T = 12, cols = pos(days[days.length - 1].date)[0] + 1;
   let lastLabel = -9;
@@ -336,13 +336,13 @@ function Calendar({ days, unit }) {
     ${!seen.length ? html`<p class="muted">No ${title.toLowerCase()} values in this range.</p>` : html`
       <svg class="calendar" viewBox=${`0 0 ${L + cols * P} ${T + 7 * P}`} width=${(L + cols * P) * 1.5} role="img" aria-label=${`${title} by day`}>
         ${months}
-        ${[["M", 0], ["W", 2], ["F", 4]].map(([l, r]) => html`<text key=${l} x="0" y=${T + r * P + 8} font-size="8" fill="var(--muted)">${l}</text>`)}
+        ${[["M", 1], ["W", 3], ["F", 5]].map(([l, r]) => html`<text key=${l} x="0" y=${T + r * P + 8} font-size="8" fill="var(--muted)">${l}</text>`)}
         ${cells.map((c) => { if (c.v == null) return ""; const [col, row] = pos(c.date);
           return html`<rect key=${c.date} x=${L + col * P} y=${T + row * P} width=${P - 2} height=${P - 2} rx="2" fill=${tone(c.v)}>
             <title>${c.date} · ${fmt(c.v, digits)}${label ? " " + label : ""}</title></rect>`; })}
       </svg>
       <p class="muted heatkey"><span>${fmt(lo, digits)}</span><i style=${`background: ${ramp()}`}></i>
-        <span>${fmt(hi, digits)}${label ? " " + label : ""}${metric === "rain" ? " · grey: dry" : ""}</span></p>`}`;
+        <span>${fmt(hi, digits)}${label ? " " + label : ""}${metric === "rain" ? " · gray: dry" : ""}</span></p>`}`;
 }
 
 const axisStyle = () => ({ stroke: css("--muted"), grid: { stroke: css("--line"), width: 1 }, ticks: { stroke: css("--line") } });

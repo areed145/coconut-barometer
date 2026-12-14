@@ -31,7 +31,7 @@ class Lambert:
         return self.n * np.radians((np.asarray(lon, dtype=np.float64) - self.grid["lov"] + 180) % 360 - 180)
 
     def xy(self, lat, lon):
-        """Metres on the projection plane, the cone's apex at the origin."""
+        """Meters on the projection plane, the cone's apex at the origin."""
         rho = self.rf / np.tan(math.pi / 4 + np.radians(np.asarray(lat, dtype=np.float64)) / 2) ** self.n
         th = self.theta(lon)
         return rho * np.sin(th), -rho * np.cos(th)

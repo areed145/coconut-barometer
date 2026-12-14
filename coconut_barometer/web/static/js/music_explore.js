@@ -1,5 +1,5 @@
 // Music → Artists, "Whole graph" (#/music/artists?view=whole, music_explore.py, issue #204): the whole artist graph, a piece at a time. Start
-// from an artist, a scene, a genre, a decade or a country; show an artist's neighbours to grow the map; ask how two
+// from an artist, a scene, a genre, a decade or a country; show an artist's neighbors to grow the map; ask how two
 // artists connect; or ask a question (music_ask.py), whose answer lights up the artists and links behind it. Each
 // answer joins what's shown, with its links to it, and the network moves to make room.
 import { html, useState, useEffect, useMemo, useRef, api, num, toast } from "./lib.js";
@@ -164,14 +164,14 @@ export function Explorer({ start, lead }) {
           .map((l) => html`<li key=${pairKey(l.a, l.b)}><strong>${l.a} – ${l.b}</strong><${LinkWhy} e=${l} /></li>`)}</ul>`}</div>`}`
       : html`<p class="muted small">Add the Anthropic key in <a href="#/settings/vision">Settings → Vision</a> to ask questions about your listening.</p>`}</div>`;
   const detailExtra = selected && map.nodes.has(selected) && html`<p class="small netactions">
-    <button class="link" disabled=${busy} onClick=${() => expand(selected)}>Show neighbours</button>
+    <button class="link" disabled=${busy} onClick=${() => expand(selected)}>Show neighbors</button>
     <button class="link" disabled=${busy} onClick=${() => expand(selected, 2)}>Two steps out</button>
     <button class="link" onClick=${() => { setFrom(selected); toast("Now pick who to connect to, below"); }}>Connect from here</button>
     <button class="link" onClick=${() => remove(selected)}>Remove</button></p>`;
   return html`${toolbar}${askCard}
     ${map.nodes.size === 0 ? html`<${Start} facets=${facets} onArtist=${expand} onFilter=${filter} />` : html`
     <div class="card"><h2>Whole graph</h2>
-      <p class="muted small">${num(map.nodes.size)} of ${num(facets.artists.length)} artists shown (every artist with over ${num(facets.min_plays)} plays, all time). Click an artist for its connections and to show its neighbours.
+      <p class="muted small">${num(map.nodes.size)} of ${num(facets.artists.length)} artists shown (every artist with over ${num(facets.min_plays)} plays, all time). Click an artist for its connections and to show its neighbors.
         ${highlight && html` <button class="link" onClick=${() => { setHighlight(null); setPath(null); setAnswer(null); }}>Clear highlight</button>`}</p>
       <${NetOptions} graph=${graph} kinds=${kinds} setKinds=${setKinds} look=${look} />
       <${Network} graph=${graph} kinds=${kinds} selected=${selected} setSelected=${setSelected} cluster=${null} focusOn=${focusOn} highlight=${highlight} fitOn=${fitOn} lines=${look.lines} shapes=${look.shapes} />

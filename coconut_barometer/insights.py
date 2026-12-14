@@ -278,7 +278,7 @@ FOCAL = [(19, "< 20 mm"), (28, "20–28 mm"), (40, "29–40 mm"), (60, "41–60 
 APERTURE = [(1.8, "f/1.8 or wider"), (2.8, "f/2–2.8"), (4, "f/3.2–4"), (5.6, "f/4.5–5.6"), (8, "f/6.3–8"),
             (math.inf, "f/9 or narrower")]
 ISO = [(100, "≤ 100"), (200, "200"), (400, "400"), (800, "800"), (1600, "1600"), (math.inf, "3200+")]
-WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]       # date.weekday() order
 
 
 def sun_altitude(lat: float, lon: float, local: dt.datetime) -> float:
@@ -324,7 +324,7 @@ def gear(db) -> dict:
             if p["lat"] is not None and not (p["lat"] == 0 and p["lon"] == 0):
                 add("light", light(sun_altitude(p["lat"], p["lon"], t)))
     order = {"focal": [l for _, l in FOCAL], "aperture": [l for _, l in APERTURE], "iso": [l for _, l in ISO],
-             "hour": [f"{h:02d}" for h in range(24)], "weekday": WEEKDAYS,
+             "hour": [f"{h:02d}" for h in range(24)], "weekday": WEEKDAYS[6:] + WEEKDAYS[:6],
              "light": ["night", "blue hour", "golden hour", "daylight"]}
     out = {}
     for dim, by in groups.items():

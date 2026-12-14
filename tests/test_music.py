@@ -437,6 +437,9 @@ class InsightsTest(unittest.TestCase):
         self.assertEqual(len(I.strip(rows, self.UTC, 30)), 2)
         monday = 1_790_000_000 - (1_790_000_000 % 604800) + 4 * 86400
         self.assertEqual(len(I.strip([row(at=monday), row(at=monday + 86400)], self.UTC, 3650)), 1)
+        sunday = monday - 86400                                    # weeks start Sunday: Sun + Mon share a band, Sat doesn't
+        self.assertEqual(len(I.strip([row(at=sunday), row(at=monday)], self.UTC, 3650)), 1)
+        self.assertEqual(len(I.strip([row(at=sunday - 86400), row(at=sunday)], self.UTC, 3650)), 2)
 
     def test_a_palette_is_the_main_colors_and_top_album(self):
         out = I.palettes([row(bg="ff0000"), row(bg="fe0101"), row(bg="0000ff")], self.UTC)

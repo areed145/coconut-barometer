@@ -34,7 +34,7 @@ export function altText(units, m) {
   return `${(Math.round(v / step) * step).toLocaleString()} ${units === "imperial" ? "ft" : "m"}`;
 }
 const rgb = (t) => shade(t).match(/\d+/g).slice(0, 3).map(Number);
-// The gradient as 65 colors, low to high, and the color of an altitude (m; null on the ground: grey).
+// The gradient as 65 colors, low to high, and the color of an altitude (m; null on the ground: gray).
 function palette() {
   const lut = Array.from({ length: 65 }, (_, i) => rgb(i / 64));
   return (m, a = 230) => (m == null ? [150, 150, 150, a] : [...lut[Math.max(0, Math.min(64, Math.round((m / TOP_M) * 64)))], a]);

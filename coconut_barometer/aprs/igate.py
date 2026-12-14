@@ -14,7 +14,7 @@ a used generic alias with no callsign before it is a digi that didn't say who it
 The long-distance log (#116) leaves out what can't be believed: a distance past PLAUSIBLE_KM unless the station
 sent CONFIRM or more that far, and a fixed station's (home, weather, digi, igate) position more than MOVED_KM from
 where it now says it is (an old position, from before it moved).
-By direction (#115), the same fit for each sector of bearing from the igate, sector 0 centred on north.
+By direction (#115), the same fit for each sector of bearing from the igate, sector 0 centered on north.
 
 What kind of station a sender is comes from its symbol (table + code): the code alone for the ones any table
 draws the same (# a digi, & an igate, _ weather), the primary table's vehicles and houses, and the alternate
@@ -107,7 +107,7 @@ def bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
 
 
 def sector_of(deg: float, sectors: int) -> int:
-    """Which of `sectors` equal sectors a bearing falls in, sector 0 centred on north."""
+    """Which of `sectors` equal sectors a bearing falls in, sector 0 centered on north."""
     width = 360 / sectors
     return int(((deg + width / 2) % 360) // width)
 

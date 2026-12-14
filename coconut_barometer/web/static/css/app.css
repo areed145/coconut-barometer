@@ -37,7 +37,7 @@
   --safe-l: env(safe-area-inset-left, 0px); --safe-r: env(safe-area-inset-right, 0px);
   color-scheme: light dark;
 }
-/* Dark: the device's setting (Auto), or chosen in Settings (data-theme on <html>). Grafana's dark greys (canvas #111217,
+/* Dark: the device's setting (Auto), or chosen in Settings (data-theme on <html>). Grafana's dark grays (canvas #111217,
    panels #181b1f), so the site, Grafana, the entity service and the sign-in page look like one place.
    The same values twice, because a media query and an attribute can't share one rule. */
 @media (prefers-color-scheme: dark) {

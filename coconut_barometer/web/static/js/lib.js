@@ -93,7 +93,7 @@ export const loadTheme = () => api("/api/theme").then((t) => {
   gradient = t.colors.map(rgbOf);
   window.dispatchEvent(new Event("cb:gradient"));     // what's drawn with it again (useThemeTick)
 }).catch(() => {});
-// t in 0..1 -> [r, g, b] along the stops (low, medium, high): evenly spaced, mixed between neighbours.
+// t in 0..1 -> [r, g, b] along the stops (low, medium, high): evenly spaced, mixed between neighbors.
 export const along = (stops, t) => {
   const s = Math.max(0, Math.min(1, t || 0)) * (stops.length - 1), j = Math.min(stops.length - 2, Math.floor(s));
   const [a, b] = [stops[j], stops[j + 1]];

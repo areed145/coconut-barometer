@@ -17,7 +17,7 @@ export const ageStops = (stops) => (stops?.length ? stops : DEFAULT_STOPS).map((
 export const lightningScale = (stops) => rampGradient(ageStops(stops), 0, TRAIL);
 
 // A dot's radius in screen px, by zoom: [from zoom, base, most it grows with the flashes in its cell and minute]. Small
-// zoomed out, where a storm is a few px; a cell's dots touch their neighbours' zoomed in, so a storm reads as a shape.
+// zoomed out, where a storm is a few px; a cell's dots touch their neighbors' zoomed in, so a storm reads as a shape.
 const DOT = [[8, 3, 2], [6, 2.5, 1.5], [5, 2, 1], [0, 1.5, 0.5]];
 
 // The blobs' (retired, #146):
@@ -58,7 +58,7 @@ export function mergeMinutes(held, answer, oldest) {
 //   const [x0, x1, y0, y1] = rect;
 //   for (let i = 0; i < 3; i++) { box(grid, tmp, nx, x0, x1, y0, y1, r, true); box(tmp, grid, nx, x0, x1, y0, y1, r, false); }
 // }
-// // One lone flash's peak after blur(): the centre of an impulse blurred the same way.
+// // One lone flash's peak after blur(): the center of an impulse blurred the same way.
 // const peaks = new Map();
 // export function peak(r) {
 //   if (!peaks.has(r)) {

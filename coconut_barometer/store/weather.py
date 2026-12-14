@@ -442,7 +442,7 @@ def clear_sky(lat: float, lon: float, ts: float) -> float:
 
 def _sun_times(lat: float, lon: float, day) -> tuple[float | None, float | None]:
     """Sunrise and sunset (epoch seconds) on that local date, from NOAA's low-precision solar position
-    (as in clear_sky), with the sun's centre 0.833° below the horizon (refraction and its radius).
+    (as in clear_sky), with the sun's center 0.833° below the horizon (refraction and its radius).
     (None, None) when the sun doesn't rise or doesn't set that day."""
     g = 2 * math.pi / 365 * (day.timetuple().tm_yday - 1)
     eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(g) - 0.032077 * math.sin(g) - 0.014615 * math.cos(2 * g) - 0.040849 * math.sin(2 * g))

@@ -58,13 +58,13 @@ export function GearTab() {
 }
 
 // ---- audience ------------------------------------------------------------------------------
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 export function AudienceTab() {
   const d = useData("/api/analytics/audience");
   const cells = useMemo(() => {
     if (!d || d.error) return null;
-    const shift = Math.round(-new Date().getTimezoneOffset() / 60);     // UTC → your time zone
+    const shift = Math.round(-new Date().getTimezoneOffset() / 60) + 24; // UTC → your time zone, Sunday first
     const local = Array(168).fill(0);
     d.week_utc.forEach((v, i) => { local[(i + shift + 168) % 168] += v; });
     return DAYS.map((_, y) => local.slice(y * 24, y * 24 + 24));

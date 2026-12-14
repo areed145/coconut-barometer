@@ -5,7 +5,7 @@
 
 A message's data is (R + X·2^E) / 10^D. Signed numbers in GRIB2 are sign and magnitude, not two's complement: the top
 bit is the sign (0x8004 is -4), so they're never read with struct's signed codes. A file can hold several messages
-back to back (a Range request across neighbouring fields of an RTMA file: messages())."""
+back to back (a Range request across neighboring fields of an RTMA file: messages())."""
 from __future__ import annotations
 
 import calendar
