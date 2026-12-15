@@ -50,7 +50,7 @@
 .md-typeset h1 { color: var(--cb-ink); font-weight: 700; }
 
 /* The logo: bigger, with the site's cyan glow, and shown on phones too */
-.md-header__button.md-logo img, .md-nav__button.md-logo img { height: 2.5rem; width: auto; }
+.md-nav__button.md-logo img { height: 2.5rem; width: auto; }
 [data-md-color-scheme="slate"] .md-header__button.md-logo img {
   filter: drop-shadow(0 0 1px rgba(54, 232, 255, .95)) drop-shadow(0 0 4px rgba(54, 232, 255, .55));
 }
@@ -58,8 +58,7 @@
   filter: drop-shadow(0 0 1.5px rgba(54, 232, 255, .95)) drop-shadow(0 0 9px rgba(54, 232, 255, .5));
 }
 @media screen and (max-width: 76.234375em) {
-  .md-header__button.md-logo { display: inline-block !important; margin: .2rem 0; padding: .2rem; }
-  .md-header__button.md-logo img { height: 1.8rem; }
+  .md-header__button.md-logo { display: inline-block !important; }
 }
 
 /* Wider pages so diagrams render at a readable size */
@@ -145,3 +144,10 @@
 .ar-home:hover { color: var(--cb-ink); background: var(--cb-chip); }
 .ar-home img { width: 1rem; height: 1rem; border-radius: 50%; display: block; }
 @media screen and (max-width: 44.984375em) { .ar-home span { display: none; } .ar-home { padding: .3rem; } }
+
+/* ---- Header: one 60px bar on every areed145 site (the home page, the CV and these docs). Tabs sit in their own row below. ---- */
+.md-header__inner { height: 60px; padding-top: 0; padding-bottom: 0; }
+.md-header__button.md-logo { margin: 0 .2rem; padding: 0 .2rem; }
+.md-header__button.md-logo img, .md-header__button.md-logo svg { height: 36px; width: auto; }
+.md-sidebar { top: 60px; }
+@media screen and (max-width: 76.234375em) { .md-header__button.md-logo img, .md-header__button.md-logo svg { height: 30px; } }
