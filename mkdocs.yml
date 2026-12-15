@@ -53,6 +53,10 @@ nav:
   - Home: index.md
   - Setup: setup.md
   - Web app: web-app.md
+  - Radar: radar.md
+  - Weather: weather.md
+  - APRS: aprs.md
+  - ADS-B: adsb.md
   - Reviewing photos: review.md
   - Commands: commands.md
   - Tuning: tuning.md
