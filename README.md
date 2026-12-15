@@ -1,5 +1,7 @@
 # Coconut Barometer
 
+**Docs:** [areed145.github.io/coconut-barometer](https://areed145.github.io/coconut-barometer/) · **Live:** [kk6gpv.net](https://kk6gpv.net) · **More projects:** [areed145.github.io](https://areed145.github.io/) <!-- github-only -->
+
 Coconut Barometer is a personal website for browsing and organizing your Flickr library. It includes a photo gallery (public photos for visitors, everything once you sign in), map, analytics, and a review workflow for proposed titles, descriptions, tags and albums, plus pages for a WeatherFlow Tempest weather station and APRS tracking. The Python package is `coconut_barometer` and the command is `coconut-barometer` (both were `flickr_organizer` / `flickr-organizer` before the rename).
 
 Adds your Flickr photos to the right albums and tags, using:

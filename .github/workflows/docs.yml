@@ -1,0 +1,32 @@
+name: Publish docs
+
+on:
+  push:
+    branches: [main]
+    paths: [README.md, docs/**, mkdocs.yml, hooks/**, overrides/**, .github/workflows/docs.yml]
+  pull_request:
+    paths: [README.md, docs/**, mkdocs.yml, hooks/**, overrides/**, .github/workflows/docs.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r docs/requirements.txt
+      - name: Build (pull requests)
+        if: github.event_name == 'pull_request'
+        run: mkdocs build --strict
+        env:
+          NO_MKDOCS_2_WARNING: "1"
+      - name: Publish to the gh-pages branch
+        if: github.event_name != 'pull_request'
+        run: mkdocs gh-deploy --strict --force
+        env:
+          NO_MKDOCS_2_WARNING: "1"
