@@ -1,0 +1,15 @@
+# ADS-B
+
+The ADS-B page (`#/adsb`) is the planes the receiver hears (set in Settings → ADS-B), kept by the site. It's public. Pick a window from 24 hours to all time, or custom dates, or **Live** for only the planes in the air now.
+
+## Map
+
+Every plane's track over the window, colored by altitude along the site's gradient, with the planes in the air now as arrows pointing where they're headed, and the receiver with its effective range. It starts flat. **3D** tilts it and lifts each track to its real altitude (times the height control); in 3D a click and drag orbits the view. Click a track or a plane to follow it.
+
+**Hide overflights** drops planes just passing through: flights that stayed high and roughly level and flew straight. That leaves the planes climbing, descending and circling nearby.
+
+## Range and altitude
+
+- **How far:** planes by distance from the receiver, with a Weibull fit whose 90% distance is the effective range, as on APRS → Igate.
+- **Altitude against distance:** the lowest points trace the radio horizon.
+- **The farthest planes**, and **planes per day**.
