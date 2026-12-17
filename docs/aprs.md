@@ -14,6 +14,11 @@ A tracked callsign's positions split into trips at its stops. Pick a trip for it
 
 The packets APRS-IS credits your igate with gating (the igate is set in Settings → APRS).
 
+<figure markdown>
+  ![The APRS Igate tab on a phone: packet, station and range totals above the count-by-distance chart with its Weibull fit](assets/screens/aprs-igate.jpg){ width="380" loading=lazy }
+  <figcaption>Igate: 30 days of gated packets, and the range fit that gives the 57 mi effective range.</figcaption>
+</figure>
+
 - **Map:** packets counted on a grid, colored on a log scale, with the igate and its effective range. It can show the digipeaters the packets came through instead.
 - **Range:** packets by distance from the igate, with a Weibull fit whose 90% distance is the effective range. Distance uses direct packets by default, since a digipeated one says where the sender was, not how far the igate hears.
 - **By direction:** the same fit for each sector of bearing, as an outline on the map and a polar chart.

@@ -10,6 +10,11 @@ Every plane's track over the window, colored by altitude along the site's gradie
 
 ## Range and altitude
 
+<figure markdown>
+  ![The ADS-B page on a phone: planes and range totals above the How far chart with its Weibull fit](assets/screens/adsb-range.jpg){ width="380" loading=lazy }
+  <figcaption>24 hours of planes, and the range fit that gives the 42 mi effective range.</figcaption>
+</figure>
+
 - **How far:** planes by distance from the receiver, with a Weibull fit whose 90% distance is the effective range, as on APRS → Igate.
 - **Altitude against distance:** the lowest points trace the radio horizon.
 - **The farthest planes**, and **planes per day**.
