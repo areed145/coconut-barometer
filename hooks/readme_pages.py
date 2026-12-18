@@ -58,6 +58,7 @@ NEXT = """
 ## Where to next
 
 - [Setup](setup.md): install with uv and load the example settings
+- [How it works](concepts.md): proposals, review and apply; settings; local and server mode
 - [Web app](web-app.md): every page, sign-in and the API
 - [Reviewing photos](review.md): process, review, apply or undo
 - [Deploying](DEPLOY.md): one Docker image behind a Cloudflare Tunnel
