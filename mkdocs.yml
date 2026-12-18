@@ -34,7 +34,7 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
-# The pages other than Deploy and Apple Music are built from README.md (hooks/readme_pages.py)
+# The pages other than Concepts, Deploy, Apple Music, Weather, Radar, APRS, ADS-B and Project are written in docs/; the rest are built from README.md (hooks/readme_pages.py)
 hooks:
   - hooks/readme_pages.py
 
@@ -51,17 +51,25 @@ markdown_extensions:
 
 nav:
   - Home: index.md
-  - Setup: setup.md
-  - Web app: web-app.md
-  - Radar: radar.md
-  - Weather: weather.md
-  - APRS: aprs.md
-  - ADS-B: adsb.md
-  - Reviewing photos: review.md
-  - Commands: commands.md
-  - Tuning: tuning.md
-  - Deploying: DEPLOY.md
-  - Apple Music: APPLE_MUSIC.md
+  - Getting started:
+      - Setup: setup.md
+  - Concepts:
+      - How it works: concepts.md
+  - Guides:
+      - Reviewing photos: review.md
+      - Web app: web-app.md
+      - Weather: weather.md
+      - Radar: radar.md
+      - APRS: aprs.md
+      - ADS-B: adsb.md
+      - Apple Music: APPLE_MUSIC.md
+  - Reference:
+      - Commands: commands.md
+      - Tuning: tuning.md
+  - Operations:
+      - Deploying: DEPLOY.md
+  - Project:
+      - Project: project.md
 
 validation:
   anchors: warn
