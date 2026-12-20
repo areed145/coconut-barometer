@@ -109,7 +109,7 @@ function RadarCard() {
 
 function AprsCard() {
   const d = useGlance("/api/aprs/stations", 60000);
-  return html`<${Section} href="#/aprs" title="APRS" line="Positions heard on APRS-IS, and the igate's reach" bg=${html`<${Rings} />`}>
+  return html`<${Section} href="#/aprs" title="APRS" line="Where tracked radios were last heard, and how far the station's receiver reaches" bg=${html`<${Rings} />`}>
     ${(d?.callsigns || []).map((c) => html`<div class="glance-row" key=${c.callsign}>
       <b>${c.callsign}</b><span class="muted">${c.last ? `heard ${ago(c.last.ts)}` : "not heard yet"}</span></div>`)}<//>`;
 }
@@ -248,7 +248,7 @@ function Highlights() {
       label=${`Lightning within ${u === "imperial" ? "10 mi" : "16 km"}`} value=${l.last_near ? date(l.last_near.ts) : "none yet"}
       note=${`${num(m.strikes)} strike${m.strikes === 1 ? "" : "s"} in ${monthName(m.start)}`} />`);
   }
-  if (g?.farthest) tiles.push(html`<${Hl} key="igate" href="#/aprs/igate" label="Farthest heard this month"
+  if (g?.farthest) tiles.push(html`<${Hl} key="igate" href="#/aprs/igate" label="Farthest radio heard this month"
     value=${show(u, "dist", g.farthest.km, 0)} note=${`${g.farthest.callsign} · ${date(g.farthest.ts)}`} />`);
   if (p) {
     tiles.push(html`<${Hl} key="taken" href=${photosLink({ year: p.year, sort: "taken" })} label=${`Photos taken in ${p.year}`}
@@ -285,10 +285,10 @@ export function Home({ session, pending, queued, health }) {
       <h1 class="site-name">Coconut Barometer</h1>
       <p class="muted">Photos, live weather, APRS radio, the planes overhead and music, in one place.</p>
     </header>
+    <${HealthPanel} health=${health} fix=${session} />
     <nav class="homecards" aria-label="Sections">
       <${PhotosCard} /><${WeatherCard} /><${RadarCard} /><${AprsCard} /><${AdsbCard} /><${MusicCard} />${session && html`<${VisitorsCard} />`}${session && html`<${GrafanaCard} />`}${session && html`<${FuzerCard} />`}
     </nav>
-    <${HealthPanel} health=${health} fix=${session} />
     <${Highlights} />
     <${OnThisDay} />
     ${session && html`<nav class="homelinks" aria-label="Signed in">

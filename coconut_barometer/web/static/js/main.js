@@ -130,6 +130,36 @@ function AccountMenu({ username, onLogout, onSettings }) {     // username null:
   </div>`;
 }
 
+// Scroll a tab's own row (not the page) just enough to show it.
+function keepInRow(el) {
+  const row = el.parentElement;
+  if (!row || row.scrollWidth <= row.clientWidth) return;
+  const l = el.offsetLeft - row.offsetLeft, r = l + el.offsetWidth;
+  if (l < row.scrollLeft) row.scrollLeft = l - 12;
+  else if (r > row.scrollLeft + row.clientWidth) row.scrollLeft = r - row.clientWidth + 12;
+}
+
+// More: the last cell of the phone's page row, listing the pages that don't fit (hidden on a wider screen, where
+// they're in the row). It reads as the page you're on when that's one of them.
+function MoreTab({ items }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (!e.target.closest?.(".more-tab")) setOpen(false); };
+    const esc = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("click", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  useEffect(() => { const shut = () => setOpen(false); window.addEventListener("hashchange", shut); return () => window.removeEventListener("hashchange", shut); }, []);
+  const here = items.find((m) => m.on);
+  return html`<div class="more-tab">
+    <button class=${"link" + (here || open ? " on" : "")} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+      ${here ? here.label : "More"}<span class="caret" aria-hidden="true">▾</span></button>
+    ${open && html`<div class="menu-pop" role="menu">${items.map((m) => html`<a key=${m.href} role="menuitem" href=${m.href}
+      class=${m.on ? "on" : ""} aria-current=${m.on ? "page" : null}>${m.label}${m.extra}</a>`)}</div>`}
+  </div>`;
+}
+
 const PHOTO_TABS = [["photostream", "Photostream"], ["albums", "Albums"], ["trips", "Trips"], ["map", "Map"], ["gear", "Gear"],
                     ["analytics", "Analytics"], ["review", "Review"]];
 const PRIVATE_PHOTO_TABS = ["analytics", "review"];
@@ -167,10 +197,11 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     api("/api/digest/glance").then((g) => setDigestOn(!!g.enabled)).catch(() => {});
   }, [session]);
   const tab = route[0];
-  // On narrow screens the tab rows scroll sideways: keep the selected tab in view.
+  // On narrow screens the tab rows scroll sideways: keep the selected tab in view. Each row is scrolled on its own
+  // (not scrollIntoView, which also scrolls the page and could push the header's menu button out of reach).
   useEffect(() => {
     requestAnimationFrame(() => document.querySelectorAll("nav.tabs a.on, .subtabs a.on, .admin .sections button.on")
-      .forEach((el) => el.scrollIntoView({ block: "nearest", inline: "nearest" })));
+      .forEach(keepInRow));
   }, [location.hash]);
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } finally { onLogout(); } };
   // Photos is a section: #/photos/<photostream|albums|map|analytics|review>. An album's photos are the
@@ -225,6 +256,14 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     || (tab === "weather" && PRIVATE_WEATHER_TABS.includes(route[1])) || (tab === "music" && PRIVATE_MUSIC_TABS.includes(route[1]))))
     page = html`<${Login} onLogin=${onLogin} note="Sign in to see this page." />`;
   const link = (id, label, extra) => html`<a href=${"#/" + id} class=${(id === "photos" ? inPhotos : tab === id) ? "on" : ""}>${label}${extra}</a>`;
+  // The pages after the first four: in the row on a wide screen; on a phone, under More (MoreTab), so the row is four
+  // pages and More, each always in view, rather than a row to swipe.
+  const entry = (id, label, extra = "") => ({ href: "#/" + id, label, extra, on: tab === id });
+  const more = [entry("adsb", "ADS-B"), entry("music", "Music"), session && entry("visitors", "Visitors"),
+    session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && entry("grafana", "Grafana"),
+    ...navPlaces.map((p) => ({ href: p.url, label: p.name, extra: "", on: false })),
+    session && digestOn && entry("digest", "Digest"),
+    session && entry("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)].filter(Boolean);
   const subSection = sub === "photostream" && route.params.album ? "albums" : sub === "photostream" && route.params.trip ? "trips"
     : sub === "photo" ? "photostream" : sub;
   const subtabs = inPhotos ? html`
@@ -249,8 +288,9 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
           title=${health.rows.filter((r) => r.level === health.overall).map((r) => `${r.name}: ${r.state}`).join("\n")}
           role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a>
       <nav class="tabs" aria-label="Pages">
-        ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}${link("adsb", "ADS-B")}
-        ${link("music", "Music")}${session && link("visitors", "Visitors")}${session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && link("grafana", "Grafana")}${navPlaces.map((p) => html`<a key=${p.url} href=${p.url}>${p.name}</a>`)}${session && digestOn && link("digest", "Digest")}${session && link("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)}
+        ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}
+        ${more.map((m) => html`<a key=${m.href} href=${m.href} class=${"ovf" + (m.on ? " on" : "")}>${m.label}${m.extra}</a>`)}
+        <${MoreTab} items=${more} />
       </nav>
       <div class="account">
         <${AccountMenu} username=${session?.username} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />

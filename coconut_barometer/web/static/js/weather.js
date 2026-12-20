@@ -2,7 +2,7 @@
 // stream, sync) are under Settings → Weather.
 // Everything is stored metric; Settings → Display → Units only changes how it's shown here (units.js).
 import uPlot from "../vendor/uPlot.esm.js";
-import { html, useState, useEffect, useRef, useMemo, api, num, ago, toast, useThemeTick, shade, ramp, logShare, every, signedIn } from "./lib.js";
+import { html, useState, useEffect, useRef, useMemo, api, num, ago, toast, useThemeTick, shade, ramp, logShare, every, signedIn, Term, TIPS, dewFeel } from "./lib.js";
 import { WxMap } from "./weather_map.js";
 import { StationQc } from "./weather_qc.js";
 import { unitsFor, fmt, show, compass } from "./units.js";
@@ -56,9 +56,11 @@ function WindDial({ dir, speed, gust, trail = [], unit }) {
   </svg>`;
 }
 
-function Tile({ label, value, note, href, children }) {
+// hint: what the reading means, in plain words, on hover (with the history link's own title).
+function Tile({ label, value, note, href, hint, children }) {
   const body = html`<span>${label}</span><b>${value}</b><small>${note || " "}</small>${children}`;
-  return href ? html`<a class="wxtile" href=${href} title=${`${label} history`}>${body}</a>` : html`<div class="wxtile">${body}</div>`;
+  return href ? html`<a class="wxtile" href=${href} title=${hint ? `${hint}\nOpen its history.` : `${label} history`}>${body}</a>`
+    : html`<div class="wxtile" title=${hint}>${body}</div>`;
 }
 
 // The History view for one station's chart of a variable, over the last day.
@@ -97,7 +99,7 @@ function StationCard({ s, rapid, unit, now, events, stream }) {
     <div class="wxhero">
       <a class="wxtemp" href=${to("temperature")} title="Temperature history">
         <b>${show(unit, "temp", o.temp)}</b>
-        <span class="muted">feels ${show(unit, "temp", o.feels_like, 0)} · dew point ${show(unit, "temp", o.dew_point, 0)}</span>
+        <span class="muted">feels ${show(unit, "temp", o.feels_like, 0)} · <${Term} tip=${TIPS.dew}>dew point<//> ${show(unit, "temp", o.dew_point, 0)}</span>
         ${o.temp_low != null && html`
           <${Meter} share=${range > 0 ? (o.temp - o.temp_low) / range : 0.5} background=${ramp()} />
           <div class="ends"><span>${show(unit, "temp", o.temp_low, 0)} low</span><span>today</span><span>high ${show(unit, "temp", o.temp_high, 0)}</span></div>`}
@@ -107,9 +109,9 @@ function StationCard({ s, rapid, unit, now, events, stream }) {
         <${WindDial} dir=${dir} speed=${speed} gust=${live ? null : o.wind_gust} trail=${r.wind_dir} unit=${unit} /></a>
     </div>
     <div class="wxtiles">
-      <${Tile} href=${to("humidity")} label="Humidity" value=${`${fmt(o.humidity, 0)}%`} note=${`dew point ${show(unit, "temp", o.dew_point, 0)}`}>
+      <${Tile} href=${to("humidity")} label="Humidity" value=${`${fmt(o.humidity, 0)}%`} note=${[`dew point ${show(unit, "temp", o.dew_point, 0)}`, dewFeel(o.dew_point)].filter(Boolean).join(" · ")} hint=${TIPS.dew}>
         <${Spark} values=${r.humidity} /><//>
-      <${Tile} href=${to("pressure")} label="Pressure" value=${show(unit, "pressure", o.pressure_sl, pDigits)}
+      <${Tile} href=${to("pressure")} label="Pressure" hint=${TIPS.pressure} value=${show(unit, "pressure", o.pressure_sl, pDigits)}
         note=${trend == null ? "" : `${trend > 0.1 ? "▲ rising" : trend < -0.1 ? "▼ falling" : "steady"} ${fmt(Math.abs(unitsFor(unit).pressure[1](trend)), pDigits + 1)} / 3 h`}>
         <${Spark} values=${r.pressure} /><//>
       <${Tile} href=${to("wind")} label=${`Wind · ${compass(dir) || "calm"}`} value=${show(unit, "speed", o.wind_avg)}

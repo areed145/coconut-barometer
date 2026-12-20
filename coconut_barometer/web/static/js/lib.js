@@ -250,6 +250,20 @@ export function StatusDot({ health, queued }) {
   return html`<i class=${"health-dot " + (health?.overall || "") + (queued ? " busy" : "")} role="img" title=${said} aria-label=${said}></i>`;
 }
 
+// A technical word with its plain meaning on hover and to screen readers: the detail kept, the meaning a hover away.
+export const Term = ({ tip, children }) => html`<abbr class="term" title=${tip}>${children}</abbr>`;
+export const TIPS = {
+  dew: "Dew point: the temperature at which dew would form. Below about 55 °F (13 °C) the air feels dry; above 65 °F (18 °C), muggy.",
+  pressure: "Air pressure, corrected to sea level (inHg: inches of mercury; hPa: hectopascals). Around 29.9 inHg / 1013 hPa is typical; a steady fall often means a storm is coming.",
+  igate: "Igate: a receiver that hears APRS radio packets over the air and passes them on to the internet (APRS-IS).",
+  aprsis: "APRS-IS: the internet network that collects APRS radio packets from receivers around the world.",
+  rtma: "RTMA: NOAA's Real-Time Mesoscale Analysis, an hourly map of surface weather across the US.",
+  cwop: "CWOP: the Citizen Weather Observer Program, which shares amateur stations' readings with NOAA.",
+};
+// How the dew point feels (its value in °C), in a word.
+export const dewFeel = (c) => c == null ? "" : c < 10 ? "dry" : c < 13 ? "comfortable" : c < 16 ? "a bit humid" : c < 18 ? "humid"
+  : c < 21 ? "muggy" : "oppressive";
+
 // ---- toasts ----------------------------------------------------------------------------
 let pushToast = () => {};
 export const toast = (msg) => pushToast(msg);
