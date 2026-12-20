@@ -2,7 +2,7 @@
 // its newest position), and a card per callsign with what it last sent. Positions come in live from APRS-IS;
 // nothing older than when the app started listening is known. Map markers and popups are built as elements,
 // as on the other maps, to suit the page's CSP.
-import { html, useState, useEffect, useRef, api, ago, toast, every, shade, useThemeTick, signedIn } from "./lib.js";
+import { html, useState, useEffect, useRef, api, ago, toast, every, shade, useThemeTick, signedIn, Term } from "./lib.js";
 import { leaflet, baseMap } from "./leaflet.js";
 import { useMapTools, mapboxClass } from "./wx_controls.js";
 import { Spark } from "./weather.js";
@@ -228,6 +228,8 @@ export function Aprs() {
   if (!d.callsigns.length) return html`<div class="card"><h2>No callsigns yet</h2>
     ${signedIn() && html`<p>Add the callsigns to follow under <a href="#/settings/aprs">Settings → APRS</a>.</p>`}</div>`;
   return html`
+    <p class="muted intro">Where these radios have been, from the position reports they send over
+      <${Term} tip="APRS: Automatic Packet Reporting System, a ham-radio network for sharing positions, weather and short messages.">APRS<//>.</p>
     <div class="toolbar">
       <span class="seg" aria-label="Track window">${WINDOWS.map(([label, h]) => html`<button key=${h}
         class=${h === hours ? "primary" : ""} onClick=${() => setHours(h)}>${label}</button>`)}</span>

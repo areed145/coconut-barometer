@@ -627,7 +627,7 @@ class FrontendTest(unittest.TestCase):
     def test_music_is_public_but_its_artist_graph(self):
         main = open(os.path.join(STATIC, "js", "main.js")).read()
         self.assertIn('const PRIVATE_MUSIC_TABS = ["artists"];', main)
-        self.assertIn('${link("music", "Music")}', main)
+        self.assertIn('entry("music", "Music")', main)            # in the row, or under More on a phone
         self.assertIn('MUSIC_TABS.filter(([t]) => session || !PRIVATE_MUSIC_TABS.includes(t))', main)
 
     def test_visitors_is_a_page_of_its_own(self):
@@ -635,7 +635,7 @@ class FrontendTest(unittest.TestCase):
         main = open(os.path.join(STATIC, "js", "main.js")).read()
         analytics = open(os.path.join(STATIC, "js", "analytics.js")).read()
         self.assertIn('const PRIVATE_TABS = ["visitors", "grafana", "digest", "status", "settings"];', main)
-        self.assertIn('${session && link("visitors", "Visitors")}', main)
+        self.assertIn('session && entry("visitors", "Visitors")', main)
         self.assertIn('else if (tab === "visitors") page = html`<${Visitors} />`;', main)
         self.assertIn('location.replace("#/visitors")', main)                     # the old tab's links still work
         self.assertNotIn('"visitors"', analytics)
@@ -666,6 +666,18 @@ class FrontendTest(unittest.TestCase):
         self.assertIn('location.replace("#/radar")', main)
         self.assertIn("/api/wx/radar/snapshot.png?theme=", home)
         self.assertIn("alt=${alt}", home)
+
+    def test_phone_header_keeps_the_menu_in_reach(self):
+        """On a phone the page row is four pages and More (no row to swipe), the brand shrinks before the menu
+        button moves, and keeping the selected tab in view scrolls only its own row, never the page."""
+        main = open(os.path.join(STATIC, "js", "main.js")).read()
+        css = open(os.path.join(STATIC, "css", "app.css")).read()
+        self.assertNotIn(".scrollIntoView(", main)
+        self.assertIn(".forEach(keepInRow)", main)
+        self.assertIn("<${MoreTab} items=${more} />", main)
+        self.assertIn("header.top nav.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));", css)
+        self.assertIn("header.top nav.tabs > a.ovf { display: none; }", css)
+        self.assertIn("header.top { grid-template-columns: minmax(0, 1fr) auto; }", css)
 
     def test_every_module_main_imports_is_preloaded(self):
         seen, todo = set(), [os.path.join("js", "main.js")]

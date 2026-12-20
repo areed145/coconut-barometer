@@ -7,7 +7,7 @@
 // Then the long-distance log, and range over time beside the station's weather (#116).
 // Below, who it heard (#118): stations per day, new and regular, and what kind each one is (from its symbol).
 import uPlot from "../vendor/uPlot.esm.js";
-import { html, useState, useEffect, useRef, useMemo, api, ago, toast, every, shade, logShare, num, useThemeTick, signedIn } from "./lib.js";
+import { html, useState, useEffect, useRef, useMemo, api, ago, toast, every, shade, logShare, num, useThemeTick, signedIn, Term, TIPS } from "./lib.js";
 import { leaflet, baseMap } from "./leaflet.js";
 import { grid } from "./aprs.js";
 import { useMapTools, mapboxClass } from "./wx_controls.js";
@@ -535,6 +535,8 @@ export function Igate() {
   const t = d.totals, dist = d.distance, fit = dist?.fit, win = dates(period) ? periodName(period, WINDOWS) : (WINDOWS.find(([t]) => t === period) || WINDOWS[2])[1];
   const what = count === "stations" ? "stations (each at its farthest)" : "packets";
   return html`
+    <p class="muted intro">${d.igate} is this station's <${Term} tip=${TIPS.igate}>igate<//>: a radio receiver that passes the position
+      reports it hears on to the internet (<${Term} tip=${TIPS.aprsis}>APRS-IS<//>). Below: what it heard, from where, and how far it reaches.</p>
     <div class="toolbar">
       <${Period} value=${period} onChange=${setPeriod} presets=${WINDOWS} label="Window" />
       <label class="muted small"><input type="checkbox" checked=${direct} onChange=${(e) => setDirect(e.target.checked)} /> Heard direct only</label>

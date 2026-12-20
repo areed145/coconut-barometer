@@ -116,6 +116,7 @@ label.check { display: inline-flex; gap: var(--s1); align-items: center; font-si
 .card h3 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600; margin: var(--s4) 0 var(--s3); }
 h1.title { font-size: var(--text-xl); margin: var(--s1) 0 var(--s2); letter-spacing: -.01em; }
 h1.title .share { font-size: var(--text-sm); font-weight: normal; vertical-align: middle; }
+p.intro { margin: 0 0 var(--s3); font-size: var(--text-sm); max-width: 75ch; }
 h2.section { font-size: var(--text-base); margin: var(--s5) 0 var(--s3); }
 
 /* chips, badges, statuses */
@@ -165,6 +166,16 @@ a.status { cursor: pointer; }
 nav.tabs { display: flex; gap: var(--s1); }
 nav.tabs a { padding: 6px var(--s3); border-radius: var(--r-pill); color: var(--muted); font-weight: 500; white-space: nowrap; }
 nav.tabs a.on { background: var(--accent-soft); color: var(--accent); }
+/* More: on a phone, the last cell of the page row, holding the pages that don't fit (main.js MoreTab); hidden wider */
+.more-tab { display: none; position: relative; }
+.more-tab > button { width: 100%; padding: 6px var(--s3); border-radius: var(--r-pill); color: var(--muted); font-weight: 500; white-space: nowrap; }
+.more-tab > button.on { background: var(--accent-soft); color: var(--accent); }
+.more-tab .caret { margin-left: 3px; font-size: .75em; }
+.more-tab .menu-pop { right: 0; }
+.more-tab .menu-pop a.on { color: var(--accent); font-weight: 600; }
+.more-tab .menu-pop .health-dot { margin-left: var(--s2); }
+/* a technical word with its plain meaning on hover (lib.js Term) */
+abbr.term { text-decoration: underline dotted; text-decoration-color: var(--muted); text-underline-offset: 2px; cursor: help; }
 .subtabs { display: flex; gap: var(--s1); border-bottom: 1px solid var(--line); margin: 0 0 var(--s4); }
 .subtabs a { padding: var(--s2) var(--s3); color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; }
 .subtabs a.on { color: var(--fg); border-bottom-color: var(--accent); font-weight: 600; }
@@ -172,7 +183,7 @@ nav.tabs a.on { background: var(--accent-soft); color: var(--accent); }
 /* numbers: KPI tiles, bars, tables, heatmap */
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr)); gap: var(--s3); margin-bottom: var(--s4); }
 .kpi { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s3) var(--s4); min-width: 0; }
-.kpi span { display: block; font-size: var(--text-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.kpi span { display: block; margin-bottom: 2px; font-size: var(--text-xs); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
 .kpi b { font-size: var(--text-xl); font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .kpi small { color: var(--muted); }
 .kpis.small { grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--s2); }
@@ -252,6 +263,7 @@ main.page { padding: var(--s4) calc(var(--gutter) + var(--safe-r)) calc(var(--s6
 .home-head .logo.hero { width: 132px; margin-bottom: var(--s3); }
 .home-head .site-name { text-transform: lowercase; font-size: 32px; letter-spacing: -.01em; margin: 0 0 var(--s1); }
 .home-head p { margin: 0; font-size: var(--text-md); }
+.home > .health { margin: 0 0 var(--s4); }
 .homecards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); grid-auto-flow: dense; gap: var(--s4); }
 .homecard { position: relative; overflow: hidden; display: flex; flex-direction: column; gap: var(--s2); min-height: 220px;
   padding: var(--s5); color: var(--fg); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md);
@@ -324,7 +336,7 @@ nav.tabs .health-dot, .homelinks .health-dot { margin-left: var(--s2); vertical-
 .health + .card { margin-top: var(--s4); }    /* e.g. Jobs, under it on the Status page */
 .health-head { display: flex; align-items: center; gap: var(--s2); width: 100%; text-align: left; padding: 0; }
 .health-head.link, .health-head.link b { color: var(--fg); font-size: var(--text-base); text-decoration: none; }
-.health-head .muted { margin-left: auto; font-size: var(--text-sm); }
+.health-head .muted { margin-left: auto; font-size: var(--text-sm); white-space: nowrap; }
 .health-rows { list-style: none; margin: var(--s3) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
 .health-row { display: grid; grid-template-columns: auto minmax(110px, 160px) 1fr auto; gap: var(--s2); align-items: baseline;
   padding-top: var(--s2); border-top: 1px solid var(--line); font-size: var(--text-sm); }
@@ -711,10 +723,34 @@ button.svc.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--a
   .review .pic { position: static; }
   .review .pic img { max-height: 55dvh; }
 }
-/* phones and narrow windows: logo + account on one row, the pages below it to swipe through */
+/* phones and narrow windows: logo + account on one row; below it the first four pages and More, in equal cells */
 @media (max-width: 760px) {
-  header.top .logo { width: 38px; }
+  :root { --header-h: 100px; }
+  header.top { grid-template-columns: minmax(0, 1fr) auto; }
+  header.top .brand { min-width: 0; }
+  header.top .logo { width: 38px; flex: none; }
+  header.top .brand-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  header.top .localmode, header.top .brand .health-dot { flex: none; }
   header.top .account { gap: var(--s2); }
+  .burger { min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  header.top nav.tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px; overflow: visible;
+    margin: 0; padding: 0; }
+  header.top nav.tabs > a, .more-tab > button { font-size: var(--text-sm); }
+  header.top nav.tabs > a { text-align: center; padding: var(--s2) 0; overflow: hidden; text-overflow: ellipsis; }
+  header.top nav.tabs > a.ovf { display: none; }
+  header.top nav.tabs .badge { margin-left: 2px; }
+  .more-tab { display: block; min-width: 0; }
+  .more-tab > button { padding: var(--s2) 0; overflow: hidden; text-overflow: ellipsis; }
+  /* Home: the header already names the site, so straight to the cards */
+  .home-head { margin: 0 0 var(--s3); text-align: left; }
+  .home-head .logo.hero { display: none; }
+  .home-head .site-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .home-head p { font-size: var(--text-sm); }
+  .homecards { gap: var(--s3); }
+  .homecard { min-height: 0; padding: var(--s4); }
+  .homecard.pic { min-height: 168px; }
+  .homecard h2 { font-size: var(--text-xl); }
+  .homecard.wide > img.media { width: calc(100% + 2 * var(--s4)); margin: var(--s1) calc(-1 * var(--s4)) calc(-1 * var(--s4)); }
   .subtabs, .seg, .range { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; margin-left: calc(-1 * var(--gutter));
     margin-right: calc(-1 * var(--gutter)); padding-left: var(--gutter); padding-right: var(--gutter); }
   .subtabs::-webkit-scrollbar, .seg::-webkit-scrollbar, .range::-webkit-scrollbar { display: none; }
@@ -770,7 +806,7 @@ button.svc.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--a
 .wxtemp .spark { height: 28px; margin-top: var(--s1); }
 .dial { width: 128px; height: 128px; flex: none; }
 .wxtiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: var(--s2); }
-.wxtile { display: flex; flex-direction: column; min-width: 0; padding: var(--s2); border: 1px solid var(--line); border-radius: var(--r-sm); }
+.wxtile { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-sm); }
 .wxtile > span { font-size: var(--text-2xs); color: var(--muted); text-transform: uppercase; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .wxtile b { font-size: var(--text-md); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .wxtile small { font-size: var(--text-2xs); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

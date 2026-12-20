@@ -176,7 +176,7 @@ export function WxMap({ show, unitsFor, compass }) {
       canvas.current = radarCanvas(lf.L, "wxradar", 'Radar: <a href="https://mrms.nssl.noaa.gov/">NOAA MRMS</a>').addTo(map.current);
       frontsLayer.current = frontsCanvas(lf.L, "wxfronts", 'Fronts: <a href="https://www.wpc.ncep.noaa.gov/html/sfctxt.html">NOAA WPC</a>');
       hazardsLayer.current = hazardsCanvas(lf.L, "wxhazards", 'Alerts: <a href="https://www.weather.gov/">NOAA NWS</a>');
-      const rtmaLink = '<a href="https://www.nco.ncep.noaa.gov/pmb/products/rtma/">NOAA RTMA</a>';
+      const rtmaLink = '<a href="https://www.nco.ncep.noaa.gov/pmb/products/rtma/" title="Real-Time Mesoscale Analysis: an hourly map of surface weather">NOAA RTMA</a>';
       tempLayer.current = temperatureCanvas(lf.L, "wxtemp", `Temperature: ${rtmaLink}`);
       dewLayer.current = dewpointCanvas(lf.L, "wxdew", `Dew point: ${rtmaLink}`);
       humidityLayer.current = humidityCanvas(lf.L, "wxhumidity", `Relative humidity: ${rtmaLink}`);
