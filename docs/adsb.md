@@ -2,6 +2,8 @@
 
 The ADS-B page (`#/adsb`) is the planes the receiver hears (set in Settings → ADS-B), kept by the site. It's public. Pick a window from 24 hours to all time, or custom dates, or **Live** for only the planes in the air now.
 
+With a second receiver, **Lake / Hewie** at the top picks whose planes to show. They're kept apart: a plane both hear counts for each, so range, coverage and the farthest planes are always one antenna's. Hewie's arrive through InfluxDB, a few seconds behind Lake's, and are kept 90 days (Settings → ADS-B). Home's ADS-B card is Lake's.
+
 ## Map
 
 Every plane's track over the window, colored by altitude along the site's gradient, with the planes in the air now as arrows pointing where they're headed, and the receiver with its effective range. It starts flat. **3D** tilts it and lifts each track to its real altitude (times the height control); in 3D a click and drag orbits the view. Click a track or a plane to follow it.

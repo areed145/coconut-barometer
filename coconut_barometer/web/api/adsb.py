@@ -1,4 +1,5 @@
-"""The ADS-B page: the receiver's live picture and what's been kept (adsb/). Public, like the APRS page: ADS-B is
+"""The ADS-B page: each house's receiver's live picture and what's been kept (adsb/); `house` picks one (Lake's when
+left out, as on Home's card and for imports), since range and coverage only mean something from one antenna. Public, like the APRS page: ADS-B is
 broadcast in the clear and the big aggregators publish the same positions."""
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ import time
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 
 from ...adsb.feed import Sampler
+from ...store.adsb import HOUSES
 from ...aprs.igate import bin_width, parse_location, weibull_fit
 from ..deps import runtime, session, store
 from .aprs import CELLS, _utc_offset
@@ -17,26 +19,31 @@ from .weather import _window
 router = APIRouter(prefix="/api/adsb", tags=["adsb"])
 
 
-def receiver_at(cfg: dict, db) -> dict | None:
-    """Where the receiver is: Settings → ADS-B → Receiver location, else its own receiver.json."""
+House = Query(HOUSES[0], pattern="^(" + "|".join(HOUSES) + ")$", description="Whose receiver")
+
+
+def receiver_at(cfg: dict, db, house: str = HOUSES[0]) -> dict | None:
+    """Where a house's receiver is: Settings → ADS-B → Receiver location (Lake's), else its own receiver.json."""
     try:
-        fixed = parse_location(cfg["adsb"].get("location") or "")
+        fixed = parse_location(cfg["adsb"].get("location") or "") if house == HOUSES[0] else None
     except ValueError:
         fixed = None
     if fixed:
         return {"lat": fixed[0], "lon": fixed[1], "from": "settings"}
-    placed = db.adsb_placed()
+    placed = db.adsb_placed(house)
     return {"lat": placed["lat"], "lon": placed["lon"], "from": "receiver"} if placed else None
 
 
 @router.get("/live")
-def live(rt=Depends(runtime), db=Depends(store)):
-    """Every plane with a fresh position now, the feed's state, where the receiver is and how much is kept."""
-    snap = rt.adsb.snapshot()
+def live(house: str = House, rt=Depends(runtime), db=Depends(store)):
+    """Every plane with a fresh position now at one house, the feed's state, where the receiver is, how much is kept,
+    and the houses there are to choose from."""
+    snap = rt.adsb_at[house].snapshot()
     st = snap["status"]
     st.pop("url", None)                  # a LAN address: nothing a visitor needs
     return {"units": rt.cfg["display"]["units"], "now": int(time.time()), "feed": st, "aircraft": snap["live"],
-            "receiver": receiver_at(rt.cfg, db), "kept": db.adsb_summary()}
+            "house": house, "houses": [h for h, a in rt.adsb_at.items() if h == HOUSES[0] or a.url()],
+            "receiver": receiver_at(rt.cfg, db, house), "kept": db.adsb_summary(house)}
 
 
 def _blip(home: dict, a: dict) -> list:
@@ -72,50 +79,50 @@ def glance(rt=Depends(runtime), db=Depends(store)):
 
 @router.get("/track")
 def track(hex: str = Query(..., min_length=1, max_length=16), start: int | None = None, end: int | None = None,
-          hours: float = Query(24, gt=0, le=24 * 3650), db=Depends(store)):
+          hours: float = Query(24, gt=0, le=24 * 3650), house: str = House, db=Depends(store)):
     """One plane's kept positions in order, `start`/`end` (epoch seconds) or the last `hours`."""
     start, end = _window(start, end, hours)
-    return {"hex": hex.lower(), "start": start, "end": end, "points": db.adsb_track(hex, start, end)}
+    return {"hex": hex.lower(), "start": start, "end": end, "points": db.adsb_track(hex, start, end, house)}
 
 
 @router.get("/history")
 def history(start: int | None = None, end: int | None = None, hours: float = Query(24, gt=0, le=24 * 3650),
             count: str = Query("aircraft", pattern="^(positions|aircraft)$"),
             cell: str = Query("0.1", pattern="^(" + "|".join(re.escape(c) for c in CELLS) + ")$"),
-            rt=Depends(runtime), db=Depends(store)):
+            house: str = House, rt=Depends(runtime), db=Depends(store)):
     """What was kept over the window: totals, positions on a lat/lon grid, and from the receiver: how far planes
     were (`count=aircraft`: each at its farthest), binned with the Weibull fit whose 90% distance is the effective
     range (as the igate's), altitude against distance, the farthest planes, and planes per day."""
     start, end = _window(start, end, hours)
     dlat, dlon = CELLS[cell]
-    home = receiver_at(rt.cfg, db)
-    out = {"units": rt.cfg["display"]["units"], "now": int(time.time()), "start": start, "end": end, "home": home,
-           "totals": db.adsb_totals(start, end), "days": db.adsb_days(start, end, _utc_offset(db, end)),
+    home = receiver_at(rt.cfg, db, house)
+    out = {"units": rt.cfg["display"]["units"], "now": int(time.time()), "house": house, "start": start, "end": end, "home": home,
+           "totals": db.adsb_totals(start, end, house), "days": db.adsb_days(start, end, _utc_offset(db, end), house),
            "cells": {"dlat": dlat, "dlon": dlon,
-                     "rows": [[r["lat"], r["lon"], r["n"], r["aircraft"], r["low"], r["high"]] for r in db.adsb_cells(start, end, dlat, dlon)]}}
+                     "rows": [[r["lat"], r["lon"], r["n"], r["aircraft"], r["low"], r["high"]] for r in db.adsb_cells(start, end, dlat, dlon, house)]}}
     if not home:
         return out
     at = (home["lat"], home["lon"])
-    q = db.adsb_quantiles(at, start, end, count == "aircraft")
+    q = db.adsb_quantiles(at, start, end, count == "aircraft", house)
     dist = {"count": count, "n": q["n"], "p50_km": q["p50"], "p90_km": q["p90"], "max_km": q["max"], "fit": None}
     heights = None
     if q["n"]:
         width = bin_width(q["p99"])
         nbins = max(1, math.ceil(q["p99"] / width + 1e-9))
-        hist = db.adsb_histogram(at, start, end, count == "aircraft", width)
+        hist = db.adsb_histogram(at, start, end, count == "aircraft", width, house)
         counts = [hist.get(i, 0) for i in range(nbins)]
         dist |= {"bin_km": width, "counts": counts, "beyond": q["n"] - sum(counts), "fit": weibull_fit(width, counts, q["n"])}
         hw = bin_width(q["max"] or 1, 40)
-        heights = {"bin_km": hw, "rows": [[(r["b"] + 0.5) * hw, r["n"], r["low"], r["mid"], r["high"]] for r in db.adsb_heights(at, start, end, hw)]}
-    return out | {"distance": dist, "heights": heights, "farthest": db.adsb_farthest(at, start, end)}
+        heights = {"bin_km": hw, "rows": [[(r["b"] + 0.5) * hw, r["n"], r["low"], r["mid"], r["high"]] for r in db.adsb_heights(at, start, end, hw, house)]}
+    return out | {"distance": dist, "heights": heights, "farthest": db.adsb_farthest(at, start, end, house=house)}
 
 
 @router.get("/tracks")
 def tracks(start: int | None = None, end: int | None = None, hours: float = Query(24, gt=0, le=24 * 3650),
-           limit: int = Query(60000, ge=1000, le=200000), db=Depends(store)):
+           limit: int = Query(60000, ge=1000, le=200000), house: str = House, db=Depends(store)):
     """Every plane's kept positions over the window, for the map (2D and 3D): thinned evenly to about `limit`."""
     start, end = _window(start, end, hours)
-    return {"start": start, "end": end} | db.adsb_tracks(start, end, limit)
+    return {"start": start, "end": end} | db.adsb_tracks(start, end, limit, house)
 
 
 IMPORT_MAX = 20000

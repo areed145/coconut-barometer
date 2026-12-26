@@ -238,6 +238,8 @@ META = {
     "adsb.sample_seconds": _m("adsb", "Keep a position every (seconds)", "Each plane's position is kept this often, and "
                               "whenever it turns or climbs, so tracks keep their corners."),
     "adsb.keep_days": _m("adsb", "Keep positions for (days)", "Older ones are deleted. 0 keeps them all."),
+    "adsb.hewie_keep_days": _m("adsb", "Keep Hewie's positions for (days)", "The same for the second receiver, at Hewie, "
+                               "which hears Houston's traffic. 0 keeps them all."),
 
     # ---- APRS
     "aprs.callsigns": _m("aprs", "Callsigns", "With the SSID if it has one, e.g. KJ4TFD-10. A change reconnects "

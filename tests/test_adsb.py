@@ -1,6 +1,7 @@
 """ADS-B: reading aircraft.json, which positions are kept, storage, the poller, settings and the API."""
 import os
 import time
+from unittest import mock
 import tempfile
 import threading
 import unittest
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from fakes import FakeFlickr, FakeVision, CFG
 from coconut_barometer.adsb.feed import FT, KT, Sampler, parse, receiver
+from coconut_barometer.adsb.influx import InfluxAdsb, aircraft, rows
 from coconut_barometer.adsb.service import AdsbService
 from coconut_barometer.config import apply_env, from_dict, validate
 from coconut_barometer.store import Store
@@ -109,7 +111,9 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.adsb_summary()["positions"], 1)
         self.assertFalse(store.db.execute("SELECT 1 FROM duckdb_constraints() WHERE table_name = 'adsb_positions' "
                                           "AND constraint_type = 'PRIMARY KEY'").fetchone())
-        self.assertEqual(store.get_meta("schema_version"), "22")
+        self.assertEqual(store.get_meta("schema_version"), "23")
+        self.assertEqual(store.adsb_summary("lake")["positions"], 1)        # v23: all kept so far were Lake's
+        self.assertEqual(store.adsb_summary("hewie")["positions"], 0)
 
     def test_save_in_bulk(self):
         store = db()
@@ -145,6 +149,91 @@ class StoreTest(unittest.TestCase):
         a = next(x for x in t["tracks"] if x["hex"] == "aaa001")
         self.assertEqual([p[0] - NOW for p in a["pts"]], [0, 30, 60, 90])
         self.assertEqual((a["flight"], a["pts"][0][3], a["pts"][0][4]), ("T0", 1000, 0))
+
+
+class HousesTest(unittest.TestCase):
+    def test_a_plane_both_houses_hear_is_kept_for_each(self):
+        store, at = db(), (30.0, -95.0)
+        got = parse({"now": NOW, "aircraft": [plane()]})
+        self.assertEqual((store.adsb_save(got), store.adsb_save(got, "hewie"), store.adsb_save(got, "hewie")), (1, 1, 0))
+        store.adsb_save(parse({"now": NOW, "aircraft": [plane(hexid="ffeedd")]}), "hewie")
+        w = (NOW - 60, NOW + 60)
+        for house, n in (("lake", 1), ("hewie", 2)):
+            self.assertEqual(store.adsb_summary(house)["positions"], n)
+            self.assertEqual(store.adsb_totals(*w, house)["aircraft"], n)
+            self.assertEqual(store.adsb_planes(*w, house), n)
+            self.assertEqual(sum(c["n"] for c in store.adsb_cells(*w, 1, 1, house)), n)
+            self.assertEqual(len(store.adsb_tracks(*w, house=house)["tracks"]), n)
+            self.assertEqual(store.adsb_quantiles(at, *w, True, house)["n"], n)
+            self.assertEqual(sum(store.adsb_histogram(at, *w, True, 5, house).values()), n)
+            self.assertEqual(sum(r["n"] for r in store.adsb_heights(at, *w, 10, house)), n)
+            self.assertEqual(len(store.adsb_farthest(at, *w, house=house)), n)
+            self.assertEqual(store.adsb_days(*w, house=house)[0][1], n)
+        self.assertEqual(len(store.adsb_track("ffeedd", *w)), 0)
+        store.adsb_place(29.76, -95.37, NOW, "hewie")
+        self.assertIsNone(store.adsb_placed())
+        self.assertEqual(store.adsb_placed("hewie")["lat"], 29.76)
+        self.assertEqual(store.adsb_prune(NOW + 1, "hewie"), 2)
+        self.assertEqual(store.adsb_summary()["positions"], 1)
+
+
+T0, T1 = "2023-11-14T22:13:18Z", "2023-11-14T22:13:20.000000001Z"          # NOW - 2, NOW
+CSV = "\r\n".join([
+    ",result,table,_start,_stop,_time,_value,_field,_measurement,desc,flight,hex,t",
+    f',_result,0,x,x,{T1},29.7,lat,aircraft,"BOEING, 737",SWA2672 ,a1b2c3,B738', f",_result,1,x,x,{T1},-95.4,lon,aircraft,,SWA2672 ,a1b2c3,B738",
+    f",_result,2,x,x,{T1},1.5,seen_pos,aircraft,,SWA2672 ,a1b2c3,B738", f",_result,3,x,x,{T0},9000,alt_geom,aircraft,,SWA2672 ,a1b2c3,B738",
+    f",_result,4,x,x,{T0},29.1,lat,aircraft,,,a1b2c3,", f",_result,5,x,x,{T0},-95.1,lon,aircraft,,,a1b2c3,",
+    f",_result,6,x,x,{T0},29.6,lat,aircraft,,N1,ffeedd,", f",_result,7,x,x,{T0},-95.3,lon,aircraft,,N1,ffeedd,", "",
+    ",result,table,_start,_stop,_time,_value,_field,_measurement,desc,flight,hex,t",
+    f",_result,8,x,x,{T1},1200,squawk,aircraft,,SWA2672 ,a1b2c3,B738", f",_result,9,x,x,{T0},ground,alt_baro,aircraft,,N1,ffeedd,", "",
+    ",result,table,_start,_stop,_time,_value,_field,_measurement",
+    f",_result,10,x,x,{T1},1700000000,now,feed", "", ""])
+
+
+class InfluxTest(unittest.TestCase):
+    ENV = {"ADSB_HEWIE_INFLUX_URL": "http://influx:8086/", "ADSB_HEWIE_INFLUX_TOKEN": "secret"}
+
+    def service(self, text):
+        path, asked = os.path.join(tempfile.mkdtemp(), "db.duckdb"), []
+        Store(path)
+
+        def post(url, **kw):
+            asked.append((url, kw))
+            r = Resp({})
+            r.text = "\r\n".join([",result,table,_time,_value,_field,_measurement", f",_result,0,{T1},29.76,lat,receiver",
+                                  f",_result,1,{T1},-95.37,lon,receiver"]) if '"receiver"' in kw["json"]["query"] else text
+            return r
+        return InfluxAdsb({"adsb": {"sample_seconds": 15}}, path, post=post), path, asked
+
+    def test_planes_as_of_the_newest_look(self):
+        with mock.patch.dict(os.environ, self.ENV):
+            svc, path, asked = self.service(CSV)
+            self.assertEqual(svc.url(), "http://influx:8086")
+            self.assertEqual(svc.poll(svc.url(), Sampler(15), NOW, want_receiver=True), 2)
+        self.assertEqual((asked[0][0], asked[0][1]["headers"]["Authorization"]), ("http://influx:8086/api/v2/query", "Token secret"))
+        a, b = sorted(svc.snapshot()["live"], key=lambda r: r["hex"])
+        self.assertEqual((a["lat"], a["flight"], a["squawk"], a["ts"]), (29.7, "SWA2672", "1200", NOW - 2))    # 1.5 s old, rounded
+        self.assertIsNone(a["altitude"])                                     # from the look before: not carried over
+        self.assertEqual((b["ground"], b["ts"]), (True, NOW - 2))
+        store = Store(path)
+        self.assertEqual((store.adsb_summary("hewie")["positions"], store.adsb_summary()["positions"]), (2, 0))
+        self.assertEqual((store.adsb_placed("hewie")["lat"], store.adsb_placed()), (29.76, None))
+
+    def test_an_empty_sky_is_not_a_silent_receiver(self):
+        with mock.patch.dict(os.environ, self.ENV):
+            svc, _, _ = self.service(f",result,table,_time,_value,_field,_measurement\r\n,_result,0,{T1},1700000000,now,feed\r\n\r\n")
+            self.assertEqual(svc.poll(svc.url(), Sampler(15), NOW), 0)
+            self.assertEqual(svc.snapshot()["status"]["state"], "reading")
+            svc, _, _ = self.service("\r\n")
+            with self.assertRaises(RuntimeError):
+                svc.poll(svc.url(), Sampler(15), NOW)
+
+    def test_off_without_a_token_and_errors_are_raised(self):
+        with mock.patch.dict(os.environ, {"ADSB_HEWIE_INFLUX_URL": "http://influx:8086", "ADSB_HEWIE_INFLUX_TOKEN": ""}):
+            self.assertEqual(InfluxAdsb({"adsb": {}}, "x").url(), "")
+        with self.assertRaisesRegex(RuntimeError, "bad token"):
+            rows("error,reference\r\nbad token,1\r\n")
+        self.assertEqual(aircraft([]), [])
 
 
 class Resp:
@@ -226,6 +315,18 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(d["kept"]["positions"], 1)
         self.assertNotIn("url", d["feed"])
         self.assertNotIn("192.168", r.text)
+
+    def test_houses(self):
+        self.assertEqual(self.c.get("/api/adsb/live").json()["houses"], ["lake"])
+        with mock.patch.dict(os.environ, InfluxTest.ENV):
+            d = self.c.get("/api/adsb/live", params={"house": "hewie"})
+        self.assertEqual((d.json()["houses"], d.json()["kept"]["positions"], d.json()["receiver"]), (["lake", "hewie"], 0, None))
+        self.assertNotIn("influx", d.text)
+        w = {"start": NOW - 60, "end": NOW + 60}
+        self.assertEqual(self.c.get("/api/adsb/history", params={**w, "house": "hewie"}).json()["totals"]["positions"], 0)
+        self.assertEqual(self.c.get("/api/adsb/tracks", params={**w, "house": "hewie"}).json()["tracks"], [])
+        self.assertEqual(self.c.get("/api/adsb/track", params={**w, "hex": "a1b2c3", "house": "hewie"}).json()["points"], [])
+        self.assertEqual(self.c.get("/api/adsb/live", params={"house": "mars"}).status_code, 422)
 
     def test_track(self):
         d = self.c.get("/api/adsb/track", params={"hex": "A1B2C3", "start": NOW - 60, "end": NOW + 60}).json()

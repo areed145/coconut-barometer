@@ -75,6 +75,7 @@ DEFAULTS: dict[str, Any] = {
         "location": "",               # "lat, lon" of the receiver, for distances; empty: what its receiver.json says
         "sample_seconds": 15,         # keep each plane's position this often (and at its turns and climbs)
         "keep_days": 0,               # positions older than this are deleted (0: kept for good)
+        "hewie_keep_days": 90,        # the same for the second receiver, at Hewie (adsb/influx.py)
     },
     "alerts": {                       # notifications to the devices turned on in Settings → Alerts; 0 turns one off
         "lightning_km": 15,           # a strike this close to a station
@@ -232,7 +233,7 @@ RANGES = {("vision", "min_confidence"): (0, 1), ("vision", "extra_tags", "max"):
           ("map", "expand_at"): (2, 200), ("weatherflow", "backfill_days"): (0, 3650),
           ("trips", "gap_hours"): (1, 24 * 14), ("trips", "jump_km"): (1, 20000), ("trips", "min_photos"): (2, 1000),
           ("groups", "max_per_photo"): (0, 10), ("groups", "min_match"): (0, 50), ("aprs", "cwop_minutes"): (5, 60),
-          ("aprs", "trip_stop_minutes"): (1, 24 * 60), ("adsb", "sample_seconds"): (5, 300), ("adsb", "keep_days"): (0, 3650), ("aprs", "trip_gap_minutes"): (5, 24 * 60),
+          ("aprs", "trip_stop_minutes"): (1, 24 * 60), ("adsb", "sample_seconds"): (5, 300), ("adsb", "keep_days"): (0, 3650), ("adsb", "hewie_keep_days"): (0, 3650), ("aprs", "trip_gap_minutes"): (5, 24 * 60),
           ("alerts", "lightning_km"): (0, 40), ("alerts", "gust_kmh"): (0, 300), ("alerts", "pressure_drop_hpa"): (0, 20),
           ("alerts", "callsign_quiet_hours"): (0, 24 * 30), ("alerts", "igate_altitude_km"): (0, 50),
           ("alerts", "igate_quiet_minutes"): (0, 24 * 60),
