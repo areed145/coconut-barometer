@@ -12,14 +12,18 @@ import requests
 from .. import activity
 from ..errors import caught
 from ..store import Store
+from ..store.adsb import HOUSES
 from .feed import Sampler, parse, receiver
 
 POLL = 5              # seconds between reads of aircraft.json
 RECEIVER_EVERY = 3600
+GONE = 60             # seconds without an answer after which no plane is shown as in the air
 PRUNE_EVERY = 6 * 3600
 
 
 class AdsbService:
+    house, name, keep_setting = HOUSES[0], "adsb", "keep_days"      # whose receiver, its activity log name, its setting
+
     def __init__(self, cfg: dict, db_path: str, get=None):
         self.cfg, self.db_path = cfg, db_path
         self._get = get or (lambda url: requests.get(url, timeout=5))
@@ -44,7 +48,7 @@ class AdsbService:
 
     def start(self, stop: threading.Event) -> None:
         if not self._thread:
-            self._thread = threading.Thread(target=self.run, args=(stop,), name="adsb", daemon=True)
+            self._thread = threading.Thread(target=self.run, args=(stop,), name=self.name, daemon=True)
             self._thread.start()
 
     def run(self, stop: threading.Event) -> None:
@@ -66,40 +70,51 @@ class AdsbService:
                     receiver_at = now
                 if now - pruned_at > PRUNE_EVERY:
                     pruned_at = now
-                    keep = int(self.cfg["adsb"].get("keep_days") or 0)
+                    keep = int(self.cfg["adsb"].get(self.keep_setting) or 0)
                     if keep:
-                        self.store().adsb_prune(int(now - keep * 86400))
+                        self.store().adsb_prune(int(now - keep * 86400), self.house)
                 delay = POLL
             except Exception as e:
-                caught(e, "adsb")
+                caught(e, self.name)
                 with self.lock:
                     self.status.update(state="unreachable", url=url, error=f"{type(e).__name__}: {e}"[:200])
-                activity.log.record("adsb", "read failed", f"{type(e).__name__}: {e}"[:200], "retrying", error=True)
+                    if time.time() - (self.status["last_ok"] or 0) > GONE:
+                        self.live = []
+                        self.status["aircraft"] = 0
+                activity.log.record(self.name, "read failed", f"{type(e).__name__}: {e}"[:200], "retrying", error=True)
                 delay = min(delay * 2, 120)
             stop.wait(delay)
 
-    def poll(self, url: str, sampler: Sampler, now: float, want_receiver: bool = False) -> int:
-        """One read: keep the sampled positions, update the live picture. Returns how many were kept."""
+    def read(self, url: str) -> dict:
+        """The receiver's picture now, as its aircraft.json."""
         r = self._get(url)
         r.raise_for_status()
-        rows = parse(r.json(), now)
+        return r.json()
+
+    def read_receiver(self, url: str) -> dict | None:
+        """Its receiver.json (where it is); None when it has none."""
+        r = self._get(urljoin(url, "receiver.json"))
+        return r.json() if r.ok else None
+
+    def poll(self, url: str, sampler: Sampler, now: float, want_receiver: bool = False) -> int:
+        """One read: keep the sampled positions, update the live picture. Returns how many were kept."""
+        rows = parse(self.read(url), now)
         keep = sampler.pick(rows)
         store = self.store()
         if keep:
-            store.adsb_save(keep)
+            store.adsb_save(keep, self.house)
         sampler.forget(now - 600)
         if want_receiver:
             try:
-                rr = self._get(urljoin(url, "receiver.json"))
-                at = receiver(rr.json()) if rr.ok else None
+                at = receiver(self.read_receiver(url))
                 if at:
-                    store.adsb_place(at["lat"], at["lon"])
+                    store.adsb_place(at["lat"], at["lon"], house=self.house)
             except Exception as e:          # older feeds have no receiver.json: Settings' location is used instead
-                activity.log.record("adsb", "receiver.json", f"{type(e).__name__}: {e}"[:200], "skipped")
+                activity.log.record(self.name, "receiver.json", f"{type(e).__name__}: {e}"[:200], "skipped")
         with self.lock:
             self.live = rows
             self.status.update(state="reading", url=url, last_ok=int(now), error="", aircraft=len(rows))
             self.status["reads"] += 1
             self.status["kept"] += len(keep)
-        activity.log.skip("adsb")
+        activity.log.skip(self.name)
         return len(keep)

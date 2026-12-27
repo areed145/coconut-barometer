@@ -53,6 +53,8 @@ services:
 | `TRUSTED_NETWORKS` | Networks signed in without a password, e.g. `192.168.4.0/22,100.64.0.0/10` (LAN, tailnet). Never applies to a request that came through Cloudflare |
 | `GRAFANA_PUBLIC_URL`, `GRAFANA_URL` | Grafana's own address (the Grafana tab, Home card and `/grafana/…` redirects go there), and where the server reads its list of dashboards (no credentials sent) |
 | `PLACES`, `NAV_PLACES` | Your other apps: `Name=https://…` pairs for the menu, and which of those names get a top-bar tab (signed in) |
+| `ADSB_FEED_URL` | The ADS-B receiver's `aircraft.json` (Settings → ADS-B) |
+| `ADSB_HEWIE_INFLUX_URL`, `ADSB_HEWIE_INFLUX_TOKEN` | A second receiver, at Hewie, read from InfluxDB (`adsb/influx.py`): its address and a token that reads the bucket. Optional `ADSB_HEWIE_INFLUX_BUCKET` (`adsb_hewie`) and `ADSB_HEWIE_INFLUX_ORG` (`home`). Off when unset |
 | `DIGEST_DIR` | The home digest's archive (`runs/`, read-only) for the Digest tab |
 
 API keys and the encryption key can't be set from the environment: they live in Settings and in the data directory.

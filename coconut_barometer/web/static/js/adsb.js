@@ -3,7 +3,7 @@
 // planes in the air now, how far they were heard (with the Weibull fit whose 90% distance is the effective range, as
 // the igate's), altitude against distance (the lowest traces the radio horizon), the farthest planes, and planes per day.
 import uPlot from "../vendor/uPlot.esm.js";
-import { html, useState, useEffect, useMemo, api, ago, every, num, signedIn } from "./lib.js";
+import { html, useState, useEffect, useMemo, useRef, api, ago, every, num, signedIn } from "./lib.js";
 import { Table } from "./viz.js";
 import { Period, dates, periodSpan, periodName, usePeriod } from "./period.js";
 import { RangeChart, Plot } from "./igate.js";
@@ -17,6 +17,7 @@ const css = (name) => getComputedStyle(document.documentElement).getPropertyValu
 const WINDOWS = [["live", "Live", 0.25], ["24h", "24h", 1], ["7d", "7d", 7], ["30d", "30d", 30], ["90d", "90d", 90], ["1y", "1y", 365], ["all", "All", 3650]];
 const CELLS = [["0.02", "0.02°"], ["0.05", "0.05°"], ["0.1", "0.1°"], ["0.25", "0.25°"], ["0.5", "0.5°"]];
 const MI = 0.621371, FT = 0.3048, KT = 0.514444;
+const HOUSES = { lake: "Lake", hewie: "Hewie" };
 const len = (units, km, digits) => (km == null ? "–" : units === "imperial"
   ? `${(km * MI).toFixed(digits ?? (km * MI < 10 ? 1 : 0))} mi` : `${km.toFixed(digits ?? (km < 10 ? 1 : 0))} km`);
 const when = (ts) => new Date(ts * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -77,15 +78,15 @@ function Days({ days }) {
 
 // The plane picked on the map or in the log: where it is (if in the air now), and its altitude over the window,
 // so a climb or descent reads at a glance.
-function Picked({ hex, span, live, units, onClose }) {
+function Picked({ hex, house, span, live, units, onClose }) {
   const [t, setT] = useState(null);
   useEffect(() => {
     let alive = true;
     setT(null);
-    const load = () => api("/api/adsb/track", { params: { hex, ...span.params } }).then((x) => alive && setT(x)).catch(() => {});
+    const load = () => api("/api/adsb/track", { params: { hex, house, ...span.params } }).then((x) => alive && setT(x)).catch(() => {});
     const stop = every(load, 30000);
     return () => { alive = false; stop(); };
-  }, [hex, span.key]);
+  }, [hex, house, span.key]);
   const now = live.find((a) => a.hex === hex);
   const pts = t?.points || [], last = now || pts[pts.length - 1];
   const flight = now?.flight || pts.findLast?.((p) => p.flight)?.flight;
@@ -121,31 +122,44 @@ export function Adsb() {
   const [tracks, setTracks] = useState(null);
   const [live, setLive] = useState(null);
   const [sel, setSel] = useState(null);
+  // Whose receiver: the houses' stay apart, since range and coverage only mean something from one antenna. The
+  // switcher shows once the server has a second one; nothing of the last house stays up while the next one loads.
+  const [house, setHouse] = useState(() => { try { return HOUSES[localStorage.getItem("adsb:house")] ? localStorage.getItem("adsb:house") : "lake"; } catch { return "lake"; } });
+  const pickHouse = (h) => {
+    if (h === house) return;
+    setHouse(h); setSel(null); setD(null); setTracks(null); setLive(null);
+    try { localStorage.setItem("adsb:house", h); } catch { /* this visit only */ }
+  };
+  const houses = useRef(["lake"]);
+  if (live?.houses) houses.current = live.houses;
+  useEffect(() => { if (live?.houses && !live.houses.includes(house)) pickHouse("lake"); }, [live]);
   const [hide, setHide] = useState(() => { try { return localStorage.getItem("adsb:hide-through") === "1"; } catch { return false; } });
   const hideThrough = (on) => { setHide(on); try { localStorage.setItem("adsb:hide-through", on ? "1" : "0"); } catch { /* this visit only */ } };
   // Planes just passing through (high, level and straight: adsb_transit.js), hidden from the map when asked
   const through = useMemo(() => overflights(tracks, live?.aircraft), [tracks, live]);
   useEffect(() => {
     let alive = true;
-    const load = () => api("/api/adsb/live").then((x) => alive && setLive(x)).catch(() => {});
+    const load = () => api("/api/adsb/live", { params: { house } }).then((x) => alive && setLive(x)).catch(() => {});
     const stop = every(load, 5000);
     return () => { alive = false; stop(); };
-  }, []);
+  }, [house]);
   useEffect(() => {
     let alive = true;
-    const load = () => api("/api/adsb/history", { params: { ...span.params, count, cell } })
+    const load = () => api("/api/adsb/history", { params: { ...span.params, count, cell, house } })
       .then((x) => { if (alive) { setD(x); setErr(""); } }).catch((e) => alive && setErr(e.message));
     const stop = every(load, 60000);
     return () => { alive = false; stop(); };
-  }, [span.key, count, cell]);
+  }, [span.key, count, cell, house]);
   useEffect(() => {
     let alive = true;
-    const load = () => api("/api/adsb/tracks", { params: span.params }).then((x) => alive && setTracks(paths(x))).catch(() => {});
+    const load = () => api("/api/adsb/tracks", { params: { ...span.params, house } }).then((x) => alive && setTracks(paths(x))).catch(() => {});
     const stop = every(load, period === "live" ? 30000 : span.hours <= 48 ? 60000 : 300000);
     return () => { alive = false; stop(); };
-  }, [span.key]);
+  }, [span.key, house]);
 
-  if (!d) return err ? html`<p class="problem">${err}</p>` : html`<div class="boot">Loading…</div>`;
+  const switcher = houses.current.length > 1 && html`<span class="seg" role="group" aria-label="House">${houses.current.map((h) => html`<button key=${h}
+    class=${h === house ? "primary" : ""} aria-pressed=${h === house} onClick=${() => pickHouse(h)}>${HOUSES[h] || h}</button>`)}</span>`;
+  if (!d) return html`${switcher && html`<div class="toolbar">${switcher}</div>`}${err ? html`<p class="problem">${err}</p>` : html`<div class="boot">Loading…</div>`}`;
   const t = d.totals, dist = d.distance, fit = dist?.fit, home = d.home || live?.receiver;
   const win = dates(period) ? periodName(period, WINDOWS) : period === "live" ? "6h" : (WINDOWS.find(([w]) => w === period) || WINDOWS[1])[1];
   const feed = live?.feed, air = live?.aircraft || [];
@@ -160,6 +174,7 @@ export function Adsb() {
   const far = (d.farthest || []).map((r) => ({ ...r, bearing: home ? bearing(home, r) : null }));
   return html`
     <div class="toolbar">
+      ${switcher}
       <${Period} value=${period} onChange=${setPeriod} presets=${WINDOWS} label="Window" />
       ${period !== "live" && html`<label class="muted small">Map
         <select aria-label="Map" value=${view} onChange=${(e) => setView(e.target.value)}>
@@ -182,9 +197,9 @@ export function Adsb() {
       <${Tile} label="Farthest" value=${len(d.units, dist?.max_km)} note=${dist?.p90_km != null ? `90% within ${len(d.units, dist.p90_km)}` : ""} />
     </div>
     ${quiet && html`<p class="muted">Nothing kept yet.${signedIn() ? html` Set the receiver's feed under <a href="#/settings/adsb">Settings → ADS-B</a>.` : ""}</p>`}
-    <${AdsbMap} tracks=${hide && tracks ? tracks.filter((p) => !through.paths.has(p)) : tracks}
+    <${AdsbMap} key=${house} tracks=${hide && tracks ? tracks.filter((p) => !through.paths.has(p)) : tracks}
       live=${hide ? air.filter((a) => !through.hexes.has(a.hex)) : air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
-    ${sel && html`<${Picked} hex=${sel} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
+    ${sel && html`<${Picked} hex=${sel} house=${house} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
     ${dist && html`<div class="card">
       <h2>How far</h2>
       <div class="toolbar"><span class="seg" aria-label="Count">${[["aircraft", "Planes (at their farthest)"], ["positions", "Positions"]].map(([v, label]) => html`<button
