@@ -112,7 +112,7 @@ function useSwitcher(signedIn, slot) {
     if (!signedIn) { setOn(false); return; }
     setOn(null);
     const script = document.createElement("script");
-    script.src = "/api/auth/switcher.js";
+    script.src = "/api/auth/switcher";
     script.onload = () => setOn(!!(slot.current && window.KKSwitcher?.mount(slot.current, "coconut-barometer")));
     script.onerror = () => setOn(false);
     document.head.append(script);

@@ -83,10 +83,10 @@ def places(sess=Depends(session)):
     return out
 
 
-@router.get("/switcher.js")
+@router.get("/switcher")
 def switcher(sess=Depends(session)):
     """The menu of all the owner's sites, a script made elsewhere (SWITCHER_FILE), signed in only: it can hold private
-    addresses. It gives the page KKSwitcher.mount(element, site). Empty where there's none."""
+    addresses. No .js in its address, so no proxy caches it by its name. It gives the page KKSwitcher.mount(element, site). Empty where there's none."""
     path = os.environ.get("SWITCHER_FILE", "")
     try:
         script = Path(path).read_bytes() if path else b""
