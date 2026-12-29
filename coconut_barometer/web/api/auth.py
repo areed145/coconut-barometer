@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -80,6 +81,18 @@ def places(sess=Depends(session)):
         if name.strip() and url.strip().startswith("https://"):
             out.append({"name": name.strip(), "url": url.strip(), "nav": name.strip().lower() in nav})
     return out
+
+
+@router.get("/switcher.js")
+def switcher(sess=Depends(session)):
+    """The menu of all the owner's sites, a script made elsewhere (SWITCHER_FILE), signed in only: it can hold private
+    addresses. It gives the page KKSwitcher.mount(element, site). Empty where there's none."""
+    path = os.environ.get("SWITCHER_FILE", "")
+    try:
+        script = Path(path).read_bytes() if path else b""
+    except OSError:
+        script = b""
+    return Response(script, media_type="text/javascript", headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/methods")
