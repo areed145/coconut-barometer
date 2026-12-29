@@ -1,6 +1,6 @@
 // The app shell: first-run setup, top bar (tabs, review count, the Status dot), and the pages: Home (#/), Photos, Weather,
 // Radar, APRS and ADS-B are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
-import { html, render, useState, useEffect, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote } from "./lib.js";
+import { html, render, useState, useEffect, useRef, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote } from "./lib.js";
 import { Home } from "./home.js";
 
 // Every page but Home (the landing page, which comes with the app) loads its code the first time it's
@@ -104,9 +104,25 @@ function usePlaces(signedIn) {                             // the owner's other 
   return places;
 }
 
-function AccountMenu({ username, onLogout, onSettings }) {     // username null: a visitor
+// The menu of all the owner's sites (SWITCHER_FILE on the server), signed in only: its button goes into `slot`, left of the
+// logo. True once it's there, false where there's none (then PLACES shows instead), null until that's known.
+function useSwitcher(signedIn, slot) {
+  const [on, setOn] = useState(null);
+  useEffect(() => {
+    if (!signedIn) { setOn(false); return; }
+    setOn(null);
+    const script = document.createElement("script");
+    script.src = "/api/auth/switcher";
+    script.onload = () => setOn(!!(slot.current && window.KKSwitcher?.mount(slot.current, "coconut-barometer")));
+    script.onerror = () => setOn(false);
+    document.head.append(script);
+    return () => { script.onload = script.onerror = null; script.remove(); slot.current?.replaceChildren(); delete window.KKSwitcher; };
+  }, [signedIn]);
+  return on;
+}
+
+function AccountMenu({ username, places, onLogout, onSettings }) {     // username null: a visitor
   const [open, setOpen] = useState(false);
-  const places = usePlaces(!!username);
   useEffect(() => {
     if (!open) return;
     const close = (e) => { if (!e.target.closest?.(".menu")) setOpen(false); };
@@ -174,7 +190,10 @@ const PRIVATE_WEATHER_TABS = ["qc"];       // the stations' checks (#105), signe
 
 function Shell({ session, onLogin, onLogout }) {       // session null: a visitor, who sees the public pages
   // other apps with a tab of their own (NAV_PLACES), straight to their address; one named Grafana replaces the Grafana page's tab
-  const navPlaces = usePlaces(!!session).filter((p) => p.nav);
+  const places = usePlaces(!!session);
+  const sites = useRef(null);
+  const showPlaces = useSwitcher(!!session, sites) === false;      // the menu of all sites has them otherwise
+  const navPlaces = places.filter((p) => p.nav);
   const route = useRoute();
   const [pending, setPending] = useState(null);
   const [queued, setQueued] = useState(0);           // jobs on the background worker: running or waiting
@@ -261,7 +280,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   const entry = (id, label, extra = "") => ({ href: "#/" + id, label, extra, on: tab === id });
   const more = [entry("adsb", "ADS-B"), entry("music", "Music"), session && entry("visitors", "Visitors"),
     session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && entry("grafana", "Grafana"),
-    ...navPlaces.map((p) => ({ href: p.url, label: p.name, extra: "", on: false })),
+    ...(showPlaces ? navPlaces : []).map((p) => ({ href: p.url, label: p.name, extra: "", on: false })),
     session && digestOn && entry("digest", "Digest"),
     session && entry("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)].filter(Boolean);
   const subSection = sub === "photostream" && route.params.album ? "albums" : sub === "photostream" && route.params.trip ? "trips"
@@ -280,20 +299,20 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
       class=${t === (route[1] || "tracking") ? "on" : ""}>${label}</a>`)}</nav>` : "";
   return html`
     <header class="top">
-      <a class="brand" href="#/" aria-label="Coconut Barometer: Home">
+      <div class="lead"><div class="sites" ref=${sites}></div><a class="brand" href="#/" aria-label="Coconut Barometer: Home">
         <img class="logo" src="/static/img/logo-96.png" width="46" height="45" alt="" />
         <span class="brand-name">Coconut Barometer</span>
         ${health?.local && html`<span class="localmode" title="Local mode: nothing is sent as the station (APRS-IS, CWOP, push, GitHub, Flickr, backups)">local</span>`}
         ${!session && health && (health.overall === "warn" || health.overall === "bad") && html`<i class=${"health-dot " + health.overall}
           title=${health.rows.filter((r) => r.level === health.overall).map((r) => `${r.name}: ${r.state}`).join("\n")}
-          role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a>
+          role="img" aria-label=${`Status: ${health.overall === "bad" ? "something's down" : "something needs a look"}`}></i>`}</a></div>
       <nav class="tabs" aria-label="Pages">
         ${link("photos", "Photos", pending ? html`<span class="badge">${pending}</span>` : "")}${link("weather", "Weather")}${link("radar", "Radar")}${link("aprs", "APRS")}
         ${more.map((m) => html`<a key=${m.href} href=${m.href} class=${"ovf" + (m.on ? " on" : "")}>${m.label}${m.extra}</a>`)}
         <${MoreTab} items=${more} />
       </nav>
       <div class="account">
-        <${AccountMenu} username=${session?.username} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />
+        <${AccountMenu} username=${session?.username} places=${showPlaces ? places : []} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />
       </div>
     </header>
     <${OfflineNote} />

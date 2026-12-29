@@ -122,6 +122,21 @@ class AppTest(Base):
                 {"name": "Grafana", "url": "https://grafana.example.net", "nav": False},
                 {"name": "Entities", "url": "https://e.example.net", "nav": True}])
 
+    def test_switcher(self):
+        self.assertEqual(self.c.get("/api/auth/switcher").status_code, 401)       # signed in only
+        with mock.patch.object(access, "from_home", return_value=True), tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "switcher.js")
+            for env in ({}, {"SWITCHER_FILE": path}):                                  # not set, or not there yet
+                with mock.patch.dict(os.environ, env):
+                    r = self.c.get("/api/auth/switcher")
+                    self.assertEqual((r.status_code, r.content), (200, b""))
+            with open(path, "w") as f:
+                f.write("window.KKSwitcher = {};")
+            with mock.patch.dict(os.environ, {"SWITCHER_FILE": path}):
+                r = self.c.get("/api/auth/switcher")
+            self.assertEqual((r.text, r.headers["content-type"].split(";")[0]), ("window.KKSwitcher = {};", "text/javascript"))
+            self.assertIn("no-store", r.headers["cache-control"])
+
     def test_access_refuses(self):
         self.assertEqual(self.c.get("/auth/access").status_code, 403)                      # no token
         self.assertEqual(self.c.get("/auth/access", headers={access.TOKEN_HEADER: token(aud=["x"])}).status_code, 403)
