@@ -74,6 +74,10 @@ CREATE TABLE IF NOT EXISTS mb_credits (track_id TEXT, role TEXT, name TEXT, mbid
 CREATE TABLE IF NOT EXISTS mb_artists (mbid TEXT PRIMARY KEY, name TEXT, asked BIGINT, type TEXT, country TEXT, area TEXT, begin_year INTEGER, end_year INTEGER, genres TEXT, tags TEXT, profiled BIGINT, rels_v INTEGER);
 CREATE TABLE IF NOT EXISTS mb_artist_rels (mbid TEXT, role TEXT, other TEXT, other_name TEXT);
 CREATE TABLE IF NOT EXISTS artist_profiles (artist TEXT PRIMARY KEY, scenes TEXT, styles TEXT, decades TEXT, country TEXT, model TEXT, asked BIGINT);
+CREATE TABLE IF NOT EXISTS recipes (id TEXT PRIMARY KEY, name TEXT, description TEXT, ingredients TEXT, directions TEXT, notes TEXT, servings TEXT, prep_time TEXT, cook_time TEXT, total_time TEXT, source TEXT, source_url TEXT, image_url TEXT, categories TEXT, rating INTEGER, difficulty TEXT, nutrition TEXT, created TEXT, paprika_uid TEXT, paprika_hash TEXT, fingerprint TEXT, imported_at BIGINT, updated_at BIGINT, edited_at BIGINT, has_photo BOOLEAN, parsed_by TEXT);
+CREATE TABLE IF NOT EXISTS recipe_ingredients (recipe_id TEXT, pos INTEGER, raw TEXT, heading BOOLEAN, qty DOUBLE, qty_max DOUBLE, unit TEXT, item TEXT, note TEXT);
+CREATE TABLE IF NOT EXISTS recipe_photos (recipe_id TEXT, data BLOB);
+CREATE TABLE IF NOT EXISTS kitchen_items (name TEXT PRIMARY KEY, department TEXT, updated_at BIGINT);
 """
 
 
@@ -375,7 +379,7 @@ class Connection:
         self.raw.close()
 
 
-SCHEMA_VERSION = 23
+SCHEMA_VERSION = 24
 
 
 def is_sqlite_file(path) -> bool:
@@ -473,6 +477,7 @@ class Database:
         # v21: adsb_positions (ADS-B from the receiver's feed), a new table: SCHEMA above makes it
         if 0 < version < 23:                    # v23: which house's receiver heard each plane; all until now were Lake's
             self.db.execute("ALTER TABLE adsb_positions ADD COLUMN IF NOT EXISTS house TEXT DEFAULT 'lake'")
+        # v24: the Kitchen's recipes, their ingredients and photos, and the items' departments: new tables (SCHEMA)
         if version != SCHEMA_VERSION:           # written only when it differs, so opening a connection never writes
             self.set_meta("schema_version", SCHEMA_VERSION)
 

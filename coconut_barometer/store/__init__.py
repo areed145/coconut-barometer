@@ -16,6 +16,7 @@ One connection, methods grouped by area:
   adsb.py        ADS-B positions from the receiver's feed
   visitors.py    the site's own visitors: page views, link previews, and each day's totals once pruned
   music.py       Apple Music listening history
+  kitchen.py     the Kitchen's recipes (imported from Paprika or added here) and grocery items
 
 Tables
   photos           mirror of your photos (refreshed on every sync)
@@ -55,6 +56,8 @@ Tables
   music_tracks     each Apple Music track seen; music_plays: each play found, with its estimated time (apple_music.py)
   mb_recordings    each track looked up on MusicBrainz (found or not); mb_credits: who its recording credits;
                    mb_artists, mb_artist_rels: the matched artists' bands and collaborations (musicbrainz.py)
+  recipes          the Kitchen's recipes; recipe_ingredients: each ingredient line read into qty / unit / item / note;
+                   recipe_photos: each recipe's photo (JPEG); kitchen_items: each grocery item's store department
   meta             key/values: schema_version, nsid, last_sync, licenses
 """
 from __future__ import annotations
@@ -68,6 +71,7 @@ from .cache import CacheStore
 from .db import SCHEMA_VERSION, Database, SchemaTooNew
 from .engagement import EngagementStore
 from .gallery import GalleryStore
+from .kitchen import KitchenStore
 from .library import LibraryStore
 from .music import MusicStore
 from .qc import QcStore
@@ -81,7 +85,8 @@ __all__ = ["Store", "Database", "SCHEMA_VERSION", "SchemaTooNew"]
 
 
 class Store(LibraryStore, CacheStore, QueueStore, EngagementStore, StatsStore, AuthStore, AlertsStore,
-            GalleryStore, AnalyticsStore, SettingsStore, WeatherStore, QcStore, AprsStore, AdsbStore, VisitorsStore, MusicStore):
+            GalleryStore, AnalyticsStore, SettingsStore, WeatherStore, QcStore, AprsStore, AdsbStore, VisitorsStore, MusicStore,
+            KitchenStore):
     def counts(self) -> dict[str, int]:
         q = lambda sql: self.db.execute(sql).fetchone()[0]
         return {
