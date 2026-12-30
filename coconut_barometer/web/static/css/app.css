@@ -1175,3 +1175,75 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .dchart-ramp { width: 120px; height: 10px; border-radius: var(--r-pill); }
 .dchart-tip { position: absolute; pointer-events: none; z-index: 2; max-width: 240px; padding: var(--s1) var(--s2); border-radius: var(--r-sm);
   background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-1); font-size: var(--text-xs); color: var(--fg); white-space: normal; }
+
+/* the Kitchen (kitchen.js): recipes as cards, a recipe's page, cooking in big type, importing */
+.kitchen a.button { display: inline-flex; align-items: center; justify-content: center; min-height: var(--control-h); padding: 0 var(--s3);
+  border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--fg); }
+.kitchen a.button:hover { border-color: var(--accent); }
+.kitchen a.button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); font-weight: 600; }
+.ksearch { flex: 1 1 260px; max-width: 420px; }
+.kcats { margin-bottom: var(--s4); }
+.kparse { display: flex; gap: var(--s3); align-items: center; justify-content: space-between; flex-wrap: wrap; font-size: var(--text-sm); }
+.krecipes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: var(--s3); }
+.krecipe { display: flex; flex-direction: column; gap: var(--s1); background: var(--surface); border: 1px solid var(--line);
+  border-radius: var(--r-md); overflow: hidden; color: var(--fg); padding-bottom: var(--s3); }
+.krecipe:hover { border-color: var(--accent); }
+.krecipe img, .kphoto-none { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--surface-2); }
+.kphoto-none { display: flex; align-items: center; justify-content: center; font-size: 40px; opacity: .5; }
+.kname { font-weight: 600; padding: 0 var(--s3); line-height: 1.3; }
+.krecipe .kmeta { padding: 0 var(--s3); font-size: var(--text-xs); }
+.stars { color: var(--warn); letter-spacing: 1px; font-size: var(--text-xs); }
+.stars .muted { color: var(--line); }
+.khead { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: var(--s5); align-items: start; margin-bottom: var(--s5); }
+.khead:not(:has(.kphoto)) { grid-template-columns: minmax(0, 1fr); }
+.kphoto { width: 100%; border-radius: var(--r-md); aspect-ratio: 4 / 3; object-fit: cover; }
+.khead .kmeta { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); margin: var(--s2) 0; font-size: var(--text-sm); align-items: center; }
+.kactions { margin-top: var(--s4); }
+.kbody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s4); align-items: start; }
+.kbody .card { margin-bottom: 0; }
+.kscale { display: flex; gap: var(--s2); align-items: center; margin-bottom: var(--s3); }
+.klines, .ksteps, .kplan, .kcook-ings, .kcook-steps { list-style: none; margin: 0; padding: 0; }
+.kline { display: flex; gap: var(--s2); align-items: baseline; padding: 5px 0; border-top: 1px solid var(--line); }
+.kline:first-child { border-top: 0; }
+.kamount { flex: none; min-width: 5.5em; font-weight: 600; font-variant-numeric: tabular-nums; }
+.kamount:empty { min-width: 0; }
+.kitem { flex: 1; min-width: 0; }
+.kfix { visibility: hidden; }
+.kline:hover .kfix, .kfix:focus-visible { visibility: visible; }
+.kheading { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 600;
+  padding: var(--s3) 0 var(--s1); }
+.kline-edit { padding: var(--s2) 0; border-top: 1px solid var(--line); }
+.kline-fields { display: grid; grid-template-columns: 4.5em 4.5em 7em minmax(8em, 1fr); gap: var(--s1); margin: var(--s1) 0; }
+.kline-fields input, .kline-fields select { min-width: 0; padding: 0 var(--s2); }
+.kline-fields > :nth-child(n+5) { grid-column: span 2; }
+.ksteps li { display: flex; gap: var(--s3); padding: var(--s2) 0; }
+.kstepn { flex: none; width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
+  display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-sm); }
+.kpre { white-space: pre-wrap; margin: 0; }
+.ktip { display: block !important; font-style: italic; color: var(--muted); padding: var(--s2) 0; cursor: default !important; }
+.kedit { max-width: 860px; }
+.kedit .field input, .kedit .field select { width: 100%; }
+.kedit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 0 var(--s3); }
+.kedit .actions { margin-top: var(--s4); }
+.kplan { max-height: 320px; overflow-y: auto; margin: var(--s3) 0; font-size: var(--text-sm); }
+.kplan li { padding: 3px 0; border-top: 1px solid var(--line); }
+.kgap { margin-top: var(--s5) !important; }
+body.noscroll { overflow: hidden; }
+.kcook { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; padding: calc(var(--s4) + var(--safe-t))
+  calc(var(--s4) + var(--safe-r)) calc(var(--s6) + var(--safe-b)) calc(var(--s4) + var(--safe-l)); font-size: var(--text-md); }
+.kcook-head { display: flex; justify-content: space-between; align-items: center; gap: var(--s3); max-width: 1100px; margin: 0 auto var(--s4); }
+.kcook-head h1 { font-size: var(--text-xl); }
+.kcook-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--s6); max-width: 1100px; margin: 0 auto; }
+.kcook h2 { font-size: var(--text-xs); text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 var(--s3); }
+.kcook-ings li, .kcook-steps li { cursor: pointer; }
+.kcook-steps li { display: flex; gap: var(--s3); padding: var(--s3) 0; border-top: 1px solid var(--line); font-size: var(--text-lg); line-height: 1.5; }
+.kcook-steps li.kheading { cursor: default; font-size: var(--text-xs); border-top: 0; }
+.kcook li.done { opacity: .4; text-decoration: line-through; }
+@media (max-width: 760px) {
+  .khead, .kbody, .kcook-body { grid-template-columns: minmax(0, 1fr); }
+  .kfix { visibility: visible; }
+  .kline-fields { grid-template-columns: 1fr 1fr 1.4fr; }
+  .kline-fields > :nth-child(4) { grid-column: 1 / -1; }
+  .kline-fields > :nth-child(n+5) { grid-column: auto; }
+  .kline-fields > :nth-child(5) { grid-column: span 2; }
+}

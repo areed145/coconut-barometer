@@ -52,7 +52,7 @@ def _promote(md):
     return "\n".join(out)
 
 
-LABELS = {"[docs/DEPLOY.md]": "[Deploying]", "[docs/APPLE_MUSIC.md]": "[Apple Music]"}
+LABELS = {"[docs/DEPLOY.md]": "[Deploying]", "[docs/APPLE_MUSIC.md]": "[Apple Music]", "[docs/kitchen.md]": "[Kitchen]"}
 
 NEXT = """
 ## Where to next

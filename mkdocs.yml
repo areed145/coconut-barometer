@@ -34,7 +34,7 @@ theme:
 extra_css:
   - stylesheets/extra.css
 
-# Concepts, Deploy, Apple Music, Weather, Radar, APRS, ADS-B and Project are written in docs/; the rest are built from README.md (hooks/readme_pages.py)
+# Concepts, Deploy, Apple Music, Weather, Radar, APRS, ADS-B, Kitchen and Project are written in docs/; the rest are built from README.md (hooks/readme_pages.py)
 hooks:
   - hooks/readme_pages.py
 
@@ -63,6 +63,7 @@ nav:
       - APRS: aprs.md
       - ADS-B: adsb.md
       - Apple Music: APPLE_MUSIC.md
+      - Kitchen: kitchen.md
   - Reference:
       - Commands: commands.md
       - Tuning: tuning.md

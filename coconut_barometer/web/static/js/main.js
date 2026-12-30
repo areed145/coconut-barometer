@@ -1,5 +1,5 @@
 // The app shell: first-run setup, top bar (tabs, review count, the Status dot), and the pages: Home (#/), Photos, Weather,
-// Radar, APRS and ADS-B are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
+// Radar, APRS and ADS-B are public; Review, Analytics, Music, Kitchen, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
 import { html, render, useState, useEffect, useRef, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote, themeChoice, setThemeChoice } from "./lib.js";
 import { Home } from "./home.js";
 
@@ -44,6 +44,10 @@ const Aprs = lazy(() => import("./aprs.js"), "Aprs");
 const Igate = lazy(() => import("./igate.js"), "Igate");
 const Adsb = lazy(() => import("./adsb.js"), "Adsb");
 const AprsTrips = lazy(() => import("./aprs_trips.js"), "AprsTrips");
+const Recipes = lazy(() => import("./kitchen.js"), "Recipes");
+const RecipePage = lazy(() => import("./kitchen.js"), "RecipePage");
+const RecipeEdit = lazy(() => import("./kitchen.js"), "RecipeEdit");
+const KitchenImport = lazy(() => import("./kitchen.js"), "Import");
 const Admin = lazy(() => import("./admin.js"), "Admin");
 const Setup = lazy(() => import("./setup.js"), "Setup");
 
@@ -178,11 +182,12 @@ function MoreTab({ items }) {
 const PHOTO_TABS = [["photostream", "Photostream"], ["albums", "Albums"], ["trips", "Trips"], ["map", "Map"], ["gear", "Gear"],
                     ["analytics", "Analytics"], ["review", "Review"]];
 const PRIVATE_PHOTO_TABS = ["analytics", "review"];
-const PRIVATE_TABS = ["visitors", "grafana", "digest", "status", "settings"];
+const PRIVATE_TABS = ["kitchen", "visitors", "grafana", "digest", "status", "settings"];
 const MUSIC_TABS = [["recent", "Recent"], ["stats", "Stats"], ["artists", "Artists"]];
 const PRIVATE_MUSIC_TABS = ["artists"];      // Recent and Stats are public; the artist graph is signed in only
 // Music's pages before #/music/artists joined the network and the explorer: where their links open now.
 const MUSIC_MOVED = { overview: () => "stats", graph: (q) => `artists${q}`, explore: (q) => `artists${q ? q + "&" : "?"}view=whole` };
+const KITCHEN_TABS = [["recipes", "Recipes"], ["import", "Import"]];
 const APRS_TABS = [["tracking", "Tracking"], ["trips", "Trips"], ["igate", "Igate"]];
 const WEATHER_TABS = [["live", "Live"], ["history", "History"], ["records", "Records"], ["qc", "QC"]];
 const PRIVATE_WEATHER_TABS = ["qc"];       // the stations' checks (#105), signed in only
@@ -224,7 +229,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   const logout = async () => { try { await api("/api/auth/logout", { method: "POST" }); } finally { onLogout(); } };
   // Photos is a section: #/photos/<photostream|albums|map|analytics|review>. An album's photos are the
   // photostream filtered to it, so they're listed under Albums.
-  const inPhotos = !["home", "weather", "radar", "aprs", "adsb", "music", "visitors", "grafana", "digest", "status", "settings", "login", "alerts"].includes(tab);
+  const inPhotos = !["home", "weather", "radar", "aprs", "adsb", "music", "kitchen", "visitors", "grafana", "digest", "status", "settings", "login", "alerts"].includes(tab);
   const sub = tab === "photos" && route[1] || "photostream";
   const next = route.params.next || "#/";
   useEffect(() => { if (session && tab === "login") location.replace(next); }, [session, tab]);
@@ -264,6 +269,9 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     : html`<${DigestPage} date=${route[1]} chart=${route.params.chart} snap=${route.params.snap} />`;
   else if (tab === "music") page = MUSIC_MOVED[route[1]] ? null : route[1] === "stats" ? html`<${MusicStats} />`
     : route[1] === "artists" ? html`<${MusicArtists} params=${route.params} />` : html`<${MusicRecent} />`;
+  else if (tab === "kitchen") page = html`<div class="kitchen">${route[1] === "recipe" && route[3] === "edit" ? html`<${RecipeEdit} id=${route[2]} />`
+    : route[1] === "recipe" ? html`<${RecipePage} id=${route[2]} />` : route[1] === "new" ? html`<${RecipeEdit} />`
+    : route[1] === "import" ? html`<${KitchenImport} />` : html`<${Recipes} key=${location.hash} params=${route.params} />`}</div>`;
   else if (tab === "status") page = html`<${StatusPage} health=${health} />`;
   else if (tab === "settings") page = html`<${Admin} at=${route[1]} />`;
   else if (tab === "alerts") page = !session ? html`<${Login} onLogin=${onLogin} />`
@@ -277,7 +285,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   // The pages after the first four: in the row on a wide screen; on a phone, under More (MoreTab), so the row is four
   // pages and More, each always in view, rather than a row to swipe.
   const entry = (id, label, extra = "") => ({ href: "#/" + id, label, extra, on: tab === id });
-  const more = [entry("adsb", "ADS-B"), entry("music", "Music"), session && entry("visitors", "Visitors"),
+  const more = [entry("adsb", "ADS-B"), entry("music", "Music"), session && entry("kitchen", "Kitchen"), session && entry("visitors", "Visitors"),
     session && !navPlaces.some((p) => p.grafana) && entry("grafana", "Grafana"),
     ...(showPlaces ? navPlaces : []).map((p) => ({ href: p.url, label: p.name, extra: "", on: false })),
     session && digestOn && entry("digest", "Digest"),
@@ -293,6 +301,9 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
     : tab === "music" ? html`
     <nav class="subtabs" aria-label="Music">${MUSIC_TABS.filter(([t]) => session || !PRIVATE_MUSIC_TABS.includes(t)).map(([t, label]) => html`<a href=${"#/music/" + t}
       class=${t === (route[1] || "recent") ? "on" : ""}>${label}</a>`)}</nav>`
+    : tab === "kitchen" ? html`
+    <nav class="subtabs" aria-label="Kitchen">${KITCHEN_TABS.map(([t, label]) => html`<a href=${"#/kitchen" + (t === "recipes" ? "" : "/" + t)}
+      class=${t === (route[1] === "import" ? "import" : "recipes") ? "on" : ""}>${label}</a>`)}</nav>`
     : tab === "aprs" ? html`
     <nav class="subtabs" aria-label="APRS">${APRS_TABS.map(([t, label]) => html`<a href=${"#/aprs/" + t}
       class=${t === (route[1] || "tracking") ? "on" : ""}>${label}</a>`)}</nav>` : "";

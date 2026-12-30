@@ -13,7 +13,7 @@ from coconut_barometer.adsb.feed import FT, KT, Sampler, parse, receiver
 from coconut_barometer.adsb.influx import InfluxAdsb, aircraft, rows
 from coconut_barometer.adsb.service import AdsbService
 from coconut_barometer.config import apply_env, from_dict, validate
-from coconut_barometer.store import Store
+from coconut_barometer.store import SCHEMA_VERSION, Store
 from coconut_barometer.web.app import create_app
 from coconut_barometer.web.security import hash_password
 
@@ -111,7 +111,7 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.adsb_summary()["positions"], 1)
         self.assertFalse(store.db.execute("SELECT 1 FROM duckdb_constraints() WHERE table_name = 'adsb_positions' "
                                           "AND constraint_type = 'PRIMARY KEY'").fetchone())
-        self.assertEqual(store.get_meta("schema_version"), "23")
+        self.assertEqual(store.get_meta("schema_version"), str(SCHEMA_VERSION))
         self.assertEqual(store.adsb_summary("lake")["positions"], 1)        # v23: all kept so far were Lake's
         self.assertEqual(store.adsb_summary("hewie")["positions"], 0)
 
