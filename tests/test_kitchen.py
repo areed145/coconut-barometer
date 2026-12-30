@@ -59,6 +59,8 @@ class IngredientsTest(unittest.TestCase):
             "garlic powder": (None, None, None, "garlic powder", ""),
             "Salt and pepper to taste": (None, None, None, "Salt and pepper", "to taste"),
             "about 2 c. milk": (2, None, "cup", "milk", ""),
+            "1 Tablespoon Cajun seasoning (Tony Chachere's, Zatarain's)": (1, None, "tbsp", "Cajun seasoning", "Tony Chachere's, Zatarain's"),
+            "4 Tablespoons unsalted butter (1/2 stick) ": (4, None, "tbsp", "unsalted butter", "1/2 stick"),
         }
         for line, (qty, qmax, unit, item, note) in cases.items():
             p = I.parse_line(line)

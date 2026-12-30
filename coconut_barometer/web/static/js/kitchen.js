@@ -136,6 +136,8 @@ function LineEditor({ recipe, line, onSaved, onCancel }) {
 
 const steps = (text) => (text || "").split("\n").map((s) => s.trim()).filter(Boolean);
 const isStepHeading = (s) => /:$/.test(s) && s.length < 60;
+const isTip = (s) => /^[*•]/.test(s);                 // "*Prep your vegetables first…": a tip, not a numbered step
+const tipText = (s) => s.replace(/^[*•]\s*/, "");
 
 // Cooking: the steps in big type, tap one to mark it done, and the screen kept on while it's open.
 function Cook({ recipe, factor, onClose }) {
@@ -161,6 +163,7 @@ function Cook({ recipe, factor, onClose }) {
           <${LineText} line=${l} factor=${factor} /></li>`)}</ul></section>
       <section><h2>Steps</h2><ol class="kcook-steps">${steps(recipe.directions).map((s, i) => isStepHeading(s)
         ? html`<li key=${i} class="kheading">${s.replace(/:$/, "")}</li>`
+        : isTip(s) ? html`<li key=${i} class="ktip">${tipText(s)}</li>`
         : html`<li key=${i} class=${done[i] ? "done" : ""} onClick=${() => setDone({ ...done, [i]: !done[i] })}>
           <span class="kstepn">${++n}</span><span>${s}</span></li>`)}</ol></section>
     </div>
@@ -233,6 +236,7 @@ export function RecipePage({ id }) {
           <h2>Directions</h2>
           ${steps(r.directions).length ? html`<ol class="ksteps">${steps(r.directions).map((s, i) => isStepHeading(s)
             ? html`<li key=${i} class="kheading">${s.replace(/:$/, "")}</li>`
+            : isTip(s) ? html`<li key=${i} class="ktip">${tipText(s)}</li>`
             : html`<li key=${i}><span class="kstepn">${++n}</span><span>${s}</span></li>`)}</ol>` : html`<p class="muted">No directions.</p>`}
           ${r.notes && html`<h3>Notes</h3><p class="kpre">${r.notes}</p>`}
           ${r.nutrition && html`<h3>Nutrition</h3><p class="kpre small">${r.nutrition}</p>`}

@@ -1220,6 +1220,7 @@ html.wxfull header.top, html.wxfull .subtabs { display: none; }
 .kstepn { flex: none; width: 1.8em; height: 1.8em; border-radius: 50%; background: var(--accent-soft); color: var(--accent);
   display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: var(--text-sm); }
 .kpre { white-space: pre-wrap; margin: 0; }
+.ktip { display: block !important; font-style: italic; color: var(--muted); padding: var(--s2) 0; cursor: default !important; }
 .kedit { max-width: 860px; }
 .kedit .field input, .kedit .field select { width: 100%; }
 .kedit-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 0 var(--s3); }

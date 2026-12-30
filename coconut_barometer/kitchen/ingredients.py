@@ -105,6 +105,19 @@ def is_heading(line: str) -> bool:
     return len(letters) >= 3 and s.upper() == s and not re.search(r"\d", s)
 
 
+def _split_note(text: str) -> tuple[str, str]:
+    """At the first comma outside brackets: "seasoning (Tony's, Zatarain's), to taste" -> the seasoning, "to taste"."""
+    depth = 0
+    for i, c in enumerate(text):
+        if c == "(":
+            depth += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+        elif c == "," and not depth:
+            return text[:i], text[i + 1:]
+    return text, ""
+
+
 def parse_line(line: str) -> dict:
     """One ingredient line: {raw, heading, qty, qty_max, unit, item, note}. Whatever can't be read stays in item."""
     raw = (line or "").strip()
@@ -137,7 +150,7 @@ def parse_line(line: str) -> dict:
             out["unit"], rest = unit, rest[u.end():]
             if nxt == "":
                 rest = ""
-    item, _, note = rest.partition(",")
+    item, note = _split_note(rest)
     item = re.sub(r"\s+", " ", item).strip(" -–")
     notes = [n for n in (size and size.group(1).strip(), note.strip()) if n]
     # a bracket at the end of the item is a note too: "butter (softened)"
