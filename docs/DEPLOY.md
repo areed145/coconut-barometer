@@ -51,7 +51,7 @@ services:
 | `PASSWORD_LOGIN=1` | Keep the password form while Access is on |
 | `SITE_USER` | Who Access and the home network sign in as (default: the only login) |
 | `TRUSTED_NETWORKS` | Networks signed in without a password, e.g. `192.168.4.0/22,100.64.0.0/10` (LAN, tailnet). Never applies to a request that came through Cloudflare |
-| `GRAFANA_PUBLIC_URL`, `GRAFANA_URL` | Grafana's own address (the Grafana tab, Home card and `/grafana/…` redirects go there), and where the server reads its list of dashboards (no credentials sent) |
+| `GRAFANA_PUBLIC_URL`, `GRAFANA_URL` | Grafana's own address (the Grafana tab, Home card and `/grafana/…` redirects go there), and where the server reads its list of dashboards (no credentials sent). The pages call it by its name in `PLACES` (at Lake, Trends), or Grafana |
 | `PLACES`, `NAV_PLACES` | Your other apps: `Name=https://…` pairs for the menu, and which of those names get a top-bar tab (signed in) |
 | `SWITCHER_FILE` | The menu of all your sites: a script (made elsewhere, at Lake by the homelab repo) that the site sends only when signed in. It shows in place of `PLACES` and `NAV_PLACES` |
 | `ADSB_FEED_URL` | The ADS-B receiver's `aircraft.json` (Settings → ADS-B) |

@@ -189,7 +189,7 @@ const WEATHER_TABS = [["live", "Live"], ["history", "History"], ["records", "Rec
 const PRIVATE_WEATHER_TABS = ["qc"];       // the stations' checks (#105), signed in only
 
 function Shell({ session, onLogin, onLogout }) {       // session null: a visitor, who sees the public pages
-  // other apps with a tab of their own (NAV_PLACES), straight to their address; one named Grafana replaces the Grafana page's tab
+  // other apps with a tab of their own (NAV_PLACES), straight to their address; the one at Grafana's address replaces the Grafana page's tab
   const places = usePlaces(!!session);
   const sites = useRef(null);
   const showPlaces = useSwitcher(!!session, sites) === false;      // the menu of all sites has them otherwise
@@ -279,7 +279,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
   // pages and More, each always in view, rather than a row to swipe.
   const entry = (id, label, extra = "") => ({ href: "#/" + id, label, extra, on: tab === id });
   const more = [entry("adsb", "ADS-B"), entry("music", "Music"), session && entry("visitors", "Visitors"),
-    session && !navPlaces.some((p) => p.name.toLowerCase() === "grafana") && entry("grafana", "Grafana"),
+    session && !navPlaces.some((p) => p.grafana) && entry("grafana", "Grafana"),
     ...(showPlaces ? navPlaces : []).map((p) => ({ href: p.url, label: p.name, extra: "", on: false })),
     session && digestOn && entry("digest", "Digest"),
     session && entry("status", "Status", html`<${StatusDot} health=${health} queued=${queued} />`)].filter(Boolean);

@@ -73,13 +73,16 @@ def current(request: Request, response: Response, db=Depends(store), rt=Depends(
 @router.get("/places")
 def places(sess=Depends(session)):
     """The owner's other apps, for the menu (PLACES: "Name=https://…" pairs, comma-separated), signed in only. Those
-    named in NAV_PLACES (comma-separated names) also get a tab in the top bar ("nav": true)."""
+    named in NAV_PLACES (comma-separated names) also get a tab in the top bar ("nav": true). "grafana" marks the one at
+    GRAFANA_PUBLIC_URL, whatever it's called: its tab replaces the Grafana page's."""
     nav = {n.strip().lower() for n in os.environ.get("NAV_PLACES", "").split(",") if n.strip()}
+    grafana = os.environ.get("GRAFANA_PUBLIC_URL", "").strip().rstrip("/")
     out = []
     for part in os.environ.get("PLACES", "").split(","):
         name, _, url = part.partition("=")
         if name.strip() and url.strip().startswith("https://"):
-            out.append({"name": name.strip(), "url": url.strip(), "nav": name.strip().lower() in nav})
+            out.append({"name": name.strip(), "url": url.strip(), "nav": name.strip().lower() in nav,
+                        "grafana": bool(grafana) and url.strip().rstrip("/") == grafana})
     return out
 
 
