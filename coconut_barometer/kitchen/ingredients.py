@@ -44,10 +44,17 @@ UNITS = {
     "dash": ("dash", "dashes"),
     "piece": ("piece", "pieces"),
     "bag": ("bag", "bags"),
+    "pack": ("pack", "packs"),
+    "rack": ("rack", "racks"),
+    "ear": ("ear", "ears"),
     "box": ("box", "boxes"),
     "bottle": ("bottle", "bottles"),
     "container": ("container", "containers"),
+    "dozen": ("dozen", "dozen"),
 }
+# Raised whenever the rules read lines better: recipes only the rules have read are read again when it changes.
+RULES_VERSION = 2
+
 # "T" is tablespoon and "t" teaspoon only when written that way; everything else matches without case.
 _EXACT = {"T": "tbsp", "t": "tsp"}
 _ALIASES = {a.lower(): u for u, names in UNITS.items() for a in names if a not in _EXACT}
@@ -61,7 +68,9 @@ _NUM = r"(?:\d+\s+\d+/\d+|\d+/\d+|\d+(?:\.\d+)?|\.\d+)"
 _QTY = re.compile(rf"^\s*(?P<a>{_NUM}\s*[{''.join(VULGAR)}]?|[{''.join(VULGAR)}])"
                   rf"(?:\s*(?:-|–|to|or)\s*(?P<b>{_NUM}\s*[{''.join(VULGAR)}]?|[{''.join(VULGAR)}]))?")
 _SIZE = re.compile(r"^\s*\(([^)]*)\)\s*")                       # "(14 oz) can", "(about 2 cups)"
-_UNIT = re.compile(rf"^\s*(?P<u>{_UNIT_RE})\.?(?=\s|$|,)\s*(?:of\s+)?", re.IGNORECASE)
+_UNIT = re.compile(rf"^\s*(?P<u>{_UNIT_RE})\.?(?=\s|$|,|/)\s*(?:of\s+)?", re.IGNORECASE)
+_ALT = re.compile(r"^/\s*(\d+(?:\.\d+)?\s*(?:g|kg|ml|l|oz)\b)\s*", re.IGNORECASE)   # "½ teaspoon/2g cinnamon": the metric aside
+_SIZE_WORD = re.compile(r"^(?P<w>(?:extra[- ])?(?:small|medium|large|big|jumbo)(?: size| sized)?)\s+(?=\S)", re.IGNORECASE)
 _LEAD = re.compile(r"^\s*(?:about|approx\.?|approximately|roughly|heaping|scant|generous|a|an)\s+", re.IGNORECASE)
 _HEADING = re.compile(r"^\s*(?:for the\s+)?[^\d,]{1,40}:\s*$", re.IGNORECASE)
 
@@ -129,6 +138,7 @@ def parse_line(line: str) -> dict:
         return out
     rest = re.sub(r"^[-•*·▢□]\s*", "", raw)
     rest = _LEAD.sub("", rest, count=1)
+    rest = re.sub(r"\((?:e?s)\)", "", rest)          # "Egg(s)" -> "Egg"
     m = _QTY.match(rest)
     if m:
         try:
@@ -150,9 +160,15 @@ def parse_line(line: str) -> dict:
             out["unit"], rest = unit, rest[u.end():]
             if nxt == "":
                 rest = ""
+    alt = _ALT.match(rest)
+    if alt:
+        rest = rest[alt.end():]
+    sized = _SIZE_WORD.match(rest) if out["qty"] is not None else None
+    if sized:                                   # "1 large onion": buy an onion; "large" is a note
+        rest = rest[sized.end():]
     item, note = _split_note(rest)
     item = re.sub(r"\s+", " ", item).strip(" -–")
-    notes = [n for n in (size and size.group(1).strip(), note.strip()) if n]
+    notes = [n for n in (sized and sized["w"].lower(), size and size.group(1).strip(), alt and alt.group(1), note.strip()) if n]
     # a bracket at the end of the item is a note too: "butter (softened)"
     tail = re.search(r"\s*\(([^)]*)\)\s*$", item)
     if tail and tail.start() > 0:

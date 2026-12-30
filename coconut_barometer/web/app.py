@@ -133,6 +133,7 @@ def create_app(cfg: dict, client, provider_factory=None, background: bool = True
 
     for module in (auth, setup, gallery, home, status, maps, review, analytics, sync, weather, aprs, adsb, push, admin, visitors, music, kitchen):
         app.include_router(module.router)
+    app.include_router(kitchen.shortcut_router)   # the Kitchen's phone shortcuts, by a secret address (no session)
     app.include_router(auth.access_router)  # /auth/access: a session from Cloudflare Access's token (web/access.py)
     app.include_router(grafana.router)     # the Grafana Home card and page (links out to Grafana), /grafana/ redirects
     app.include_router(fuzer.router)       # the fuzer Home card, when FUZER_URL is set

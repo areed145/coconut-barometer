@@ -14,6 +14,8 @@ from pydantic import BaseModel, Field
 from ...errors import caught
 from ...kitchen import ingredients as I
 from ...kitchen import paprika as P
+from ...kitchen import shopping as S
+from ...store import grocery as G
 from ...kitchen import photos as Ph
 from ...kitchen import web as W
 from ...store import Store
@@ -274,3 +276,291 @@ def parse_one(rid: str, rt=Depends(runtime), db=Depends(store)):
         caught(e, "reading ingredients")
         raise HTTPException(502, "Claude couldn't read the ingredients")
     return {"lines": db.recipe_lines(rid)}
+
+
+# ---- the week, the list, the pantry ----------------------------------------------------------------
+WEEK = r"^\d{4}-\d{2}-\d{2}$"
+
+
+def _week(week: str) -> str:
+    import datetime as dt
+
+    try:
+        return S.week_of(dt.date.fromisoformat(week)).isoformat()
+    except ValueError:
+        raise HTTPException(422, "week: a date, YYYY-MM-DD")
+
+
+def _who(sess: dict) -> str:
+    return (sess or {}).get("username") or ""
+
+
+class StapleIn(BaseModel):
+    text: str | None = Field(None, max_length=300)          # "1 gallon milk", read like a recipe line
+    item: str | None = Field(None, min_length=1, max_length=200)
+    qty: float | None = Field(None, ge=0, le=10000)
+    unit: str | None = Field(None, max_length=40)
+    note: str | None = Field(None, max_length=300)
+    every_weeks: int | None = Field(None, ge=1, le=8)
+    week: str | None = Field(None, pattern=WEEK)
+
+
+class WeekRecipeIn(BaseModel):
+    recipe_id: str | None = Field(None, max_length=64)
+    servings: float | None = Field(None, gt=0, le=500)
+    day: str | None = Field(None, max_length=10)
+    cooked: bool | None = None
+
+
+class TextIn(BaseModel):
+    text: str = Field(..., min_length=1, max_length=5000)
+
+
+class TickIn(BaseModel):
+    key: str = Field(..., min_length=1, max_length=200)
+    checked: bool | None = None
+    hidden: bool | None = None
+
+
+class ItemIn(BaseModel):
+    item: str = Field(..., min_length=1, max_length=200)
+    department: str | None = Field(None, max_length=40)
+    pantry: str | None = Field(None, max_length=10)
+    location: str | None = Field(None, max_length=20)
+    heb_url: str | None = Field(None, max_length=2000)
+
+
+def _unit_ok(unit):
+    if unit and unit not in I.UNITS:
+        raise HTTPException(422, f"unit: one of {', '.join(I.UNITS)}")
+
+
+@router.get("/week")
+def week(week: str = Query(..., pattern=WEEK), db=Depends(store)):
+    w = _week(week)
+    staples = [{**s, "due": S.staple_due(s["created_week"], s["every_weeks"], w)} for s in db.staples()]
+    return {"week": w, "recipes": db.week_recipes(w), "staples": staples, "extras": db.extras(w),
+            "units": list(I.UNITS), "last_planned": db.recipes_last_planned()}
+
+
+@router.post("/week/{week}/recipes")
+def week_recipe_add(week: str, body: WeekRecipeIn, sess=Depends(session), db=Depends(store)):
+    try:
+        db.week_recipe_add(_week(week), body.recipe_id or "", body.servings, _who(sess))
+    except KeyError:
+        raise HTTPException(404, "no such recipe")
+    return {"recipes": db.week_recipes(_week(week))}
+
+
+@router.put("/week/{week}/recipes/{rid}")
+def week_recipe_change(week: str, rid: str, body: WeekRecipeIn, db=Depends(store)):
+    try:
+        db.week_recipe_update(_week(week), rid, **body.model_dump(exclude_unset=True, exclude={"recipe_id"}))
+    except KeyError:
+        raise HTTPException(404, "that recipe isn't planned this week")
+    return {"recipes": db.week_recipes(_week(week))}
+
+
+@router.delete("/week/{week}/recipes/{rid}")
+def week_recipe_remove(week: str, rid: str, db=Depends(store)):
+    db.week_recipe_remove(_week(week), rid)
+    return {"recipes": db.week_recipes(_week(week))}
+
+
+@router.post("/staples")
+def staple_add(body: StapleIn, db=Depends(store)):
+    if body.text and not body.item:
+        ln = I.parse_line(body.text)
+        body.item, body.qty, body.unit = ln["item"], ln["qty"], ln["unit"]
+        body.note = body.note or ln["note"]
+    if not body.item:
+        raise HTTPException(422, "a staple needs an item")
+    _unit_ok(body.unit)
+    import datetime as dt
+
+    sid = db.staple_add(body.item, body.qty, body.unit, body.note or "", body.every_weeks or 1,
+                        _week(body.week or dt.date.today().isoformat()))
+    return {"id": sid}
+
+
+@router.put("/staples/{sid}")
+def staple_change(sid: str, body: StapleIn, db=Depends(store)):
+    _unit_ok(body.unit)
+    fields = body.model_dump(exclude_unset=True)
+    if "week" in fields:                       # "every other week, starting this week"
+        fields["created_week"] = _week(fields.pop("week"))
+    try:
+        db.staple_update(sid, **fields)
+    except KeyError:
+        raise HTTPException(404, "no such staple")
+    return {"ok": True}
+
+
+@router.delete("/staples/{sid}")
+def staple_remove(sid: str, db=Depends(store)):
+    db.staple_delete(sid)
+    return {"ok": True}
+
+
+def add_text(db: Store, week: str, text: str, by: str) -> list[str]:
+    """Items typed or said: one per line or comma ("milk, 2 lb ground beef, eggs"), each read like a recipe line."""
+    import re
+
+    added = []
+    for part in re.split(r"[\n;]|,(?![^(]*\))", text)[:50]:
+        part = re.sub(r"^\s*(and|&)\s+", "", part.strip(), flags=re.IGNORECASE)
+        if not part:
+            continue
+        ln = I.parse_line(part)
+        if ln["heading"] or not ln["item"]:
+            ln = {**ln, "heading": False, "item": part}
+        db.extra_add(week, ln["item"], ln["qty"], ln["unit"], ln["note"], by)
+        added.append(ln["item"])
+    return added
+
+
+@router.post("/week/{week}/extras")
+def extras_add(week: str, body: TextIn, sess=Depends(session), db=Depends(store)):
+    added = add_text(db, _week(week), body.text, _who(sess))
+    if not added:
+        raise HTTPException(422, "nothing to add")
+    return {"added": added, "extras": db.extras(_week(week))}
+
+
+@router.delete("/extras/{eid}")
+def extras_remove(eid: str, db=Depends(store)):
+    db.extra_delete(eid)
+    return {"ok": True}
+
+
+def shopping_list(db: Store, week: str) -> dict:
+    entries = db.shopping_entries(week, S.staple_due)
+    out = S.build(entries, db.items_by_key(), db.list_state(week))
+    return {**out, "week": week, "text": S.as_text(out), "departments_all": list(I.DEPARTMENTS)}
+
+
+@router.get("/list")
+def list_(week: str = Query(..., pattern=WEEK), db=Depends(store)):
+    return shopping_list(db, _week(week))
+
+
+@router.put("/list/{week}")
+def list_tick(week: str, body: TickIn, sess=Depends(session), db=Depends(store)):
+    db.list_state_set(_week(week), body.key, body.checked, body.hidden, _who(sess))
+    return {"ok": True}
+
+
+@router.post("/list/{week}/uncheck")
+def list_uncheck(week: str, db=Depends(store)):
+    db.list_clear_checked(_week(week))
+    return {"ok": True}
+
+
+@router.put("/items")
+def item_change(body: ItemIn, db=Depends(store)):
+    fields = body.model_dump(exclude_unset=True, exclude={"item"})
+    if fields.get("department") and fields["department"] not in I.DEPARTMENTS:
+        raise HTTPException(422, "not a department")
+    if fields.get("pantry") and fields["pantry"] not in G.PANTRY:
+        raise HTTPException(422, "pantry: have, low or out")
+    if fields.get("location") and fields["location"] not in G.LOCATIONS:
+        raise HTTPException(422, f"location: one of {', '.join(G.LOCATIONS)}")
+    if fields.get("heb_url"):
+        from urllib.parse import urlparse
+
+        u = urlparse(fields["heb_url"].strip())
+        if u.scheme != "https" or not (u.hostname or "").endswith("heb.com"):
+            raise HTTPException(422, "paste the product's link from heb.com (https://www.heb.com/product-detail/…)")
+        fields["heb_url"] = fields["heb_url"].strip()
+    for k in ("department", "pantry", "location", "heb_url"):
+        if k in fields and not fields[k]:
+            fields[k] = None
+    db.item_set(body.item, **fields)
+    return {"ok": True}
+
+
+@router.get("/pantry")
+def pantry(db=Depends(store)):
+    return {"items": db.pantry(), "locations": list(G.LOCATIONS), "departments": list(I.DEPARTMENTS)}
+
+
+@router.get("/item-names")
+def item_names(db=Depends(store)):
+    return db.item_names()
+
+
+# ---- phone shortcuts: this week's list as text, and adding to it, by a secret address -------------------
+TOKEN_KEY = "kitchen_shortcut_token"
+
+
+@router.get("/shortcut")
+def shortcut(db=Depends(store)):
+    return {"token": db.get_meta(TOKEN_KEY) or None}
+
+
+@router.post("/shortcut")
+def shortcut_new(db=Depends(store)):
+    import secrets
+
+    token = secrets.token_urlsafe(24)
+    db.set_meta(TOKEN_KEY, token)
+    return {"token": token}
+
+
+@router.delete("/shortcut")
+def shortcut_off(db=Depends(store)):
+    with db.db:
+        db.db.execute("DELETE FROM meta WHERE key=?", (TOKEN_KEY,))
+    return {"token": None}
+
+
+shortcut_router = APIRouter(prefix="/api/kitchen-shortcut", tags=["kitchen"])
+
+
+def _by_token(db: Store, token: str) -> None:
+    import hmac
+
+    have = db.get_meta(TOKEN_KEY)
+    if not have or not hmac.compare_digest(have.encode(), token.encode()):
+        raise HTTPException(404, "not found")
+
+
+def _this_week(db: Store) -> str:
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+
+    zone = next((s["timezone"] for s in db.wx_stations() if s.get("timezone")), None)
+    try:
+        today = dt.datetime.now(ZoneInfo(zone)).date() if zone else dt.date.today()
+    except Exception:
+        today = dt.date.today()
+    return S.week_of(today).isoformat()
+
+
+@shortcut_router.get("/{token}/list.txt")
+def shortcut_list(token: str, db=Depends(store)):
+    """This week's list, a line per item still to buy (what a Shortcut adds to the H-E-B app one by one)."""
+    _by_token(db, token)
+    lst = shopping_list(db, _this_week(db))
+    lines = [ln["item"] for d in lst["departments"] for ln in d["lines"] if not ln["checked"]]
+    return Response("\n".join(lines) + ("\n" if lines else ""), media_type="text/plain; charset=utf-8")
+
+
+@shortcut_router.post("/{token}/add")
+async def shortcut_add(token: str, request: Request, db=Depends(store)):
+    """Add to this week's list: the body is the text ("milk, eggs and 2 lb ground beef"), or JSON {"text": ...}."""
+    _by_token(db, token)
+    raw = (await request.body())[:5000].decode("utf-8", "replace")
+    text = raw
+    if raw.lstrip().startswith("{"):
+        import json
+
+        try:
+            text = str(json.loads(raw).get("text") or "")
+        except (ValueError, AttributeError):
+            text = ""
+    text = text.replace(" and ", ", ")
+    added = add_text(db, _this_week(db), text, "shortcut")
+    if not added:
+        raise HTTPException(422, "nothing to add")
+    return {"added": added}
