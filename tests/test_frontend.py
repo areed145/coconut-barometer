@@ -334,35 +334,53 @@ class FrontendTest(unittest.TestCase):
         self.assertNotIn("new Map(satFrames.map(", m)                       # not every frame listed
 
     @unittest.skipUnless(NODE, "needs Node")
-    def test_adsb_overflights_are_high_level_and_straight(self):
-        """The ADS-B page's "Hide overflights": a flight mostly at 10,000 ft or more, roughly level and straight is
-        passing through, whatever one stray point says; low, climbing from or descending to near the ground, circling
-        or on the ground is local, and a plane in the air now is judged on its current flight."""
+    def test_adsb_overflights_and_airports(self):
+        """The ADS-B page's "Hide overflights" and Airport filter: a track ending near an airport, low and heading in,
+        landed there, and one starting so took off; a flight passes through when it used no airport near the receiver,
+        mostly stayed above 3,000 ft and didn't circle low, whatever one stray point says. Climbing and descending
+        count (the old rule kept them), and a plane in the air now is judged on its current flight."""
         script = r"""
-          const { transiting, overflights } = await import("file://%s");
-          const FT = 0.3048, line = (alt, turn = false, ground = 0) => Array.from({ length: 20 }, (_, i) => [
-            -95.5 + (turn && i >= 10 ? 20 - i : i) * 0.05, 30.4 + (turn && i >= 10 ? (i - 10) * 0.05 : 0),
-            typeof alt === "function" ? alt(i) : alt, 1000 + i * 15, ground]);
+          const { transiting, overflights, ends, airportCounts, usesAirport } = await import("file://%s");
+          const FT = 0.3048, LAKE = { lat: 30.373, lon: -95.619 }, HEWIE = { lat: 29.83, lon: -95.446 };
+          const alt = (a, i) => (typeof a === "function" ? a(i) : a);
+          // 20 points 15 s apart from one [lon, lat] to another
+          const go = (from, to, a, ground = 0) => Array.from({ length: 20 }, (_, i) => [from[0] + (to[0] - from[0]) * i / 19,
+            from[1] + (to[1] - from[1]) * i / 19, ground ? null : alt(a, i), 1000 + i * 15, ground]);
+          const line = (a, turn = false, ground = 0) => Array.from({ length: 20 }, (_, i) => [
+            -95.5 + (turn && i >= 10 ? 20 - i : i) * 0.05, 30.4 + (turn && i >= 10 ? (i - 10) * 0.05 : 0), alt(a, i), 1000 + i * 15, ground]);
           const stray = line(35000 * FT); stray[5][2] = 2000 * FT; stray[9][2] = null;      // one bad altitude, one missing
-          const tracks = [{ hex: "aaa", pts: line(35000 * FT) }, { hex: "bbb", pts: line(3000 * FT) }];
+          const toCXO = go([-95.42, 30.6], [-95.415, 30.37], (i) => (6000 - i * 260) * FT);   // down to 1,060 ft, 2 km out
+          const fromIAH = go([-95.34, 30.03], [-95.4, 30.6], (i) => (3900 + i * 900) * FT);  // up from 3,900 ft, 5 km out
+          const climbingIn = go([-95.42, 30.6], [-95.415, 30.37], (i) => (1000 + i * 100) * FT);
+          const tracks = [{ hex: "aaa", pts: line(35000 * FT) }, { hex: "bbb", pts: line(2000 * FT) },
+            { hex: "ccc", pts: toCXO }, { hex: "fff", pts: fromIAH }];
           const o = overflights(tracks, [
             { hex: "aaa", lat: 30.4, lon: -94.5, altitude: 35000 * FT, ts: 1300 },
-            { hex: "bbb", lat: 30.4, lon: -94.5, altitude: 3000 * FT, ts: 1300 },
+            { hex: "bbb", lat: 30.4, lon: -94.5, altitude: 2000 * FT, ts: 1300 },
             { hex: "ddd", lat: 30.4, lon: -94.5, altitude: 37000 * FT, ts: 1300 },                // just heard
-            { hex: "eee", lat: null, lon: null, altitude: 37000 * FT, ts: 1300 }]);               // no position
+            { hex: "eee", lat: null, lon: null, altitude: 37000 * FT, ts: 1300 }], LAKE);          // no position
+          const t = (pts, home = LAKE) => transiting(pts, home);
           console.log(JSON.stringify({
-            cruise: transiting(line(35000 * FT)), stray: transiting(stray), low: transiting(line(9000 * FT)),
-            stepping: transiting(line((i) => (24000 - i * 400) * FT)),       // 24,000 to 16,400 ft: far from landing
-            landing: transiting(line((i) => (24000 - i * 1200) * FT)),       // down to 1,200 ft
-            turning: transiting(line(25000 * FT, true)), ground: transiting(line(null, false, 1)),
-            noalt: transiting(line(null)), one: transiting([[-95.5, 30.4, 30000 * FT, 1, 0]]), none: transiting([]),
+            cruise: t(line(35000 * FT)), stray: t(stray), low: t(line(2000 * FT)), mid: t(line(6000 * FT)),
+            stepping: t(line((i) => (24000 - i * 400) * FT)),            // 24,000 to 16,400 ft: far from landing
+            climbing: t(line((i) => (12000 + i * 1200) * FT)),           // 12,000 to 34,800 ft: the old rule kept it
+            turningLow: t(line(6000 * FT, true)), turningHigh: t(line(25000 * FT, true)), ground: t(line(null, false, 1)),
+            noalt: t(line(null)), one: t([[-95.5, 30.4, 30000 * FT, 1, 0]]), none: t([]),
+            toCXO: ends(toCXO), cxoLocal: t(toCXO), climbingIn: ends(climbingIn).to,
+            fromIAH: ends(fromIAH), iahFromLake: t(fromIAH), iahFromHewie: t(fromIAH, HEWIE),
+            counts: airportCounts(o).map(([c, , n]) => [c, n.to, n.from]),
+            uses: [usesAirport(ends(toCXO), "CXO"), usesAirport(ends(toCXO), "CXO", "from"), usesAirport(ends(fromIAH), "IAH", "from"), usesAirport(undefined, "IAH")],
             paths: [...o.paths].map((p) => p.hex), hexes: [...o.hexes] }));
         """ % os.path.join(STATIC, "js", "adsb_transit.js")
         r = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), {"cruise": True, "stray": True, "low": False, "stepping": True, "landing": False,
-                                                "turning": False, "ground": False, "noalt": False, "one": True, "none": False,
-                                                "paths": ["aaa"], "hexes": ["aaa", "ddd"]})
+        self.assertEqual(json.loads(r.stdout), {
+            "cruise": True, "stray": True, "low": False, "mid": True, "stepping": True, "climbing": True,
+            "turningLow": False, "turningHigh": True, "ground": False, "noalt": False, "one": True, "none": False,
+            "toCXO": {"from": None, "to": "CXO"}, "cxoLocal": False, "climbingIn": None,
+            "fromIAH": {"from": "IAH", "to": None}, "iahFromLake": True, "iahFromHewie": False,
+            "counts": [["IAH", 0, 1], ["CXO", 1, 0]], "uses": [True, False, True, False],
+            "paths": ["aaa", "fff"], "hexes": ["aaa", "ddd"]})
 
     @unittest.skipUnless(NODE, "needs Node")
     def test_lightning_merges_only_whats_new(self):
