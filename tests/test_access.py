@@ -116,11 +116,12 @@ class AppTest(Base):
     def test_places(self):
         self.assertEqual(self.c.get("/api/auth/places").status_code, 401)            # signed in only
         with mock.patch.object(access, "from_home", return_value=True), \
-                mock.patch.dict(os.environ, {"PLACES": "Grafana=https://grafana.example.net, Bad=http://x, Entities=https://e.example.net",
+                mock.patch.dict(os.environ, {"GRAFANA_PUBLIC_URL": "https://trends.example.net/",
+                                             "PLACES": "Trends=https://trends.example.net, Bad=http://x, Entities=https://e.example.net",
                                              "NAV_PLACES": "entities"}):
             self.assertEqual(self.c.get("/api/auth/places").json(), [
-                {"name": "Grafana", "url": "https://grafana.example.net", "nav": False},
-                {"name": "Entities", "url": "https://e.example.net", "nav": True}])
+                {"name": "Trends", "url": "https://trends.example.net", "nav": False, "grafana": True},
+                {"name": "Entities", "url": "https://e.example.net", "nav": True, "grafana": False}])
 
     def test_switcher(self):
         self.assertEqual(self.c.get("/api/auth/switcher").status_code, 401)       # signed in only

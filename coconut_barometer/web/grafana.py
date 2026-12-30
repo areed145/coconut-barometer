@@ -1,9 +1,10 @@
 """Grafana from the site: the Home card, the Grafana page's list of dashboards, and /grafana/ links.
 
-Grafana has its own address behind Cloudflare Access (GRAFANA_PUBLIC_URL, e.g. https://grafana.kk6gpv.net); the site
+Grafana has its own address behind Cloudflare Access (GRAFANA_PUBLIC_URL, e.g. https://trends.kk6gpv.net); the site
 links there rather than showing Grafana inside itself. GRAFANA_URL is where this server reads the list of dashboards
 (e.g. http://192.168.4.23:3000): Grafana lets the home network look without a login, so no credentials go with it.
 Old /grafana/... links (digests, bookmarks) are sent on to the same page at GRAFANA_PUBLIC_URL.
+What the pages call it is its name in PLACES ("Trends=https://..."), or Grafana.
 Without GRAFANA_PUBLIC_URL, the card and page don't show and /grafana/ is a 404.
 """
 from __future__ import annotations
@@ -28,6 +29,15 @@ def public_url() -> str:
     return os.environ.get("GRAFANA_PUBLIC_URL", "").strip().rstrip("/")
 
 
+def name() -> str:
+    """What PLACES (the owner's other apps, web/api/auth.py) calls the address Grafana is at."""
+    for part in os.environ.get("PLACES", "").split(","):
+        label, _, url = part.partition("=")
+        if label.strip() and public_url() and url.strip().rstrip("/") == public_url():
+            return label.strip()
+    return "Grafana"
+
+
 def _http() -> httpx.AsyncClient:
     global _client
     if _client is None:
@@ -42,7 +52,7 @@ async def glance(sess=Depends(viewer)):
     pages (one device's data, say), which are opened from links on other dashboards, not picked from a list."""
     if not sess or not public_url():
         return JSONResponse({"enabled": False})
-    out = {"enabled": True, "url": public_url(), "up": None, "dashboards": None, "items": []}
+    out = {"enabled": True, "name": name(), "url": public_url(), "up": None, "dashboards": None, "items": []}
     if not base_url():
         return out                       # linked, but the list isn't read here
     try:

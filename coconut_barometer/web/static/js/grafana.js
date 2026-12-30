@@ -12,7 +12,7 @@ export function GrafanaPage() {
   const items = list.items || [];
   const folders = [...new Set(items.map((d) => d.folder))];
   return html`<div class="grafana-page">
-    <p><a class="primary-link" href=${list.url} target="_blank" rel="noopener">Open Grafana ↗</a>
+    <p><a class="primary-link" href=${list.url} target="_blank" rel="noopener">Open ${list.name} ↗</a>
       <span class="muted"> · ${new URL(list.url).host}, signed in through Cloudflare Access</span></p>
     ${list.up === false && html`<p class="muted">Its list of dashboards couldn't be read just now.</p>`}
     ${folders.map((f) => html`<section key=${f} class="grafana-folder">

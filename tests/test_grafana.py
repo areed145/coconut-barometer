@@ -55,9 +55,14 @@ class GrafanaTest(unittest.TestCase):
     def test_glance(self):
         self.login()
         self.assertEqual(self.c.get("/api/grafana/glance").json(), {
-            "enabled": True, "url": "https://grafana.example.net", "up": True, "dashboards": 2, "items": [
+            "enabled": True, "name": "Grafana", "url": "https://grafana.example.net", "up": True, "dashboards": 2, "items": [
                 {"uid": "home", "title": "Home", "folder": "Homelab"}, {"uid": "topology", "title": "Topology", "folder": "Homelab"}]})
         self.assertNotIn("x-webauth-user", self.seen[-1].headers)      # no credentials: Grafana lets the LAN look
+
+    def test_named_as_in_places(self):
+        self.login()
+        with mock.patch.dict(os.environ, {"PLACES": "Entity=https://e.example.net, Trends=https://grafana.example.net/"}):
+            self.assertEqual(self.c.get("/api/grafana/glance").json()["name"], "Trends")
 
     def test_old_links_go_to_grafanas_own_address(self):
         r = self.c.get("/grafana/d/home?orgId=1", follow_redirects=False)

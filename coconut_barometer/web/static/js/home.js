@@ -186,9 +186,9 @@ function VisitorsCard() {
 function GrafanaCard() {
   const d = useGlance("/api/grafana/glance", 300000);
   if (!d?.enabled) return null;
-  return html`<${Section} href=${d.url} title="Grafana ↗" line="Home, weather, network and homelab dashboards">
+  return html`<${Section} href=${d.url} title=${`${d.name} ↗`} line="Home, weather, network and homelab dashboards">
     ${d.up ? html`<div class="glance-row"><b>${num(d.dashboards)}</b><span>dashboards</span></div>`
-      : d.up === false ? html`<div class="glance-row"><span class="muted">Grafana isn't answering</span></div>` : null}<//>`;
+      : d.up === false ? html`<div class="glance-row"><span class="muted">${d.name} isn't answering</span></div>` : null}<//>`;
 }
 
 // fuzer (signed in only): its logo, linking to it. It has its own sign-in, so this is just the way there.
