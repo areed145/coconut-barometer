@@ -50,7 +50,11 @@ UNITS = {
     "box": ("box", "boxes"),
     "bottle": ("bottle", "bottles"),
     "container": ("container", "containers"),
+    "dozen": ("dozen", "dozen"),
 }
+# Raised whenever the rules read lines better: recipes only the rules have read are read again when it changes.
+RULES_VERSION = 2
+
 # "T" is tablespoon and "t" teaspoon only when written that way; everything else matches without case.
 _EXACT = {"T": "tbsp", "t": "tsp"}
 _ALIASES = {a.lower(): u for u, names in UNITS.items() for a in names if a not in _EXACT}

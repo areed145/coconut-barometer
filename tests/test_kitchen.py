@@ -17,6 +17,7 @@ from coconut_barometer.config import from_dict
 from coconut_barometer.kitchen import ingredients as I
 from coconut_barometer.kitchen import paprika as P
 from coconut_barometer.kitchen import web as W
+from coconut_barometer.kitchen import shopping as S
 from coconut_barometer.store import Store
 from coconut_barometer.web.app import create_app
 from coconut_barometer.web.security import hash_password
@@ -118,6 +119,19 @@ class PaprikaTest(unittest.TestCase):
 class StoreTest(unittest.TestCase):
     def setUp(self):
         self.db = Store(os.path.join(tempfile.mkdtemp(), "db.duckdb"))
+
+    def test_better_rules_reread_old_recipes_but_keep_hand_fixes(self):
+        rid = self.db.recipe_save({"name": "Soup", "ingredients": "2 large onions\n1 dozen eggs\n1 tub mystery thing"})
+        # as an older version of the rules read them, and a line fixed by hand
+        self.db.db.execute("UPDATE recipe_ingredients SET unit=NULL, item='large onions', note='' WHERE recipe_id=? AND pos=0", (rid,))
+        self.db.db.execute("UPDATE recipe_ingredients SET unit=NULL, item='dozen eggs' WHERE recipe_id=? AND pos=1", (rid,))
+        self.db.db.execute("UPDATE recipe_ingredients SET item='sour cream' WHERE recipe_id=? AND pos=2", (rid,))
+        self.db.set_meta("ingredient_rules", 1)
+        self.assertEqual(self.db.recipes_reread(), 1)
+        lines = self.db.recipe(rid)["lines"]
+        self.assertEqual([(ln["unit"], ln["item"]) for ln in lines], [(None, "onions"), ("dozen", "eggs"), (lines[2]["unit"], "sour cream")])
+        self.assertEqual(lines[0]["note"], "large")
+        self.assertEqual(self.db.recipes_reread(), 0)
 
     def test_import_again_updates_and_keeps_edits_unless_told(self):
         first = [P.recipe_from_json(paprika_json()), P.recipe_from_json(paprika_json("B2", "Salad", "1 head lettuce"))]
@@ -225,3 +239,89 @@ class ApiTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShoppingTest(unittest.TestCase):
+    def test_dozen_and_whole(self):
+        self.assertEqual(I.parse_line("1 dozen eggs")["unit"], "dozen")
+        self.assertEqual(S.amount_text({("volume", None): 48, ("count", None): 0.25}), "1 cup + 1/4 whole")
+        self.assertEqual(S.amount_text({("unit", "dozen"): 2}), "2 dozen")
+
+    def test_merges_and_converts(self):
+        from coconut_barometer.kitchen import shopping as S
+        entries = [
+            {"item": "Onions", "qty": 1, "unit": None, "source": "recipe", "label": "Chili"},
+            {"item": "onion", "qty": 2, "unit": None, "source": "recipe", "label": "Fajitas"},
+            {"item": "olive oil", "qty": 2, "unit": "tbsp", "source": "recipe", "label": "Chili"},
+            {"item": "olive oil", "qty": .25, "unit": "cup", "source": "recipe", "label": "Fajitas"},
+            {"item": "ground beef", "qty": 1.5, "unit": "lb", "source": "recipe", "label": "Chili"},
+            {"item": "ground beef", "qty": 8, "unit": "oz", "source": "extra"},
+            {"item": "diced tomatoes", "qty": 1, "unit": "can", "source": "recipe", "label": "Chili"},
+            {"item": "diced tomatoes", "qty": 200, "unit": "g", "source": "recipe", "label": "Sauce"},
+            {"item": "salt", "qty": None, "unit": None, "source": "recipe", "label": "Chili"},
+            {"item": "water", "qty": 2, "unit": "cup", "source": "recipe", "label": "Chili"},
+            {"item": "milk", "qty": 1, "unit": "gallon", "source": "staple"},
+        ]
+        lst = S.build(entries, {"milk": {"department": "dairy & eggs", "pantry": None}, "salt": {"pantry": "have"}},
+                      {"ground beef": {"checked": True}})
+        lines = {ln["key"]: ln for d in lst["departments"] for ln in d["lines"]}
+        self.assertEqual(lines["onion"]["amount"], "3")
+        self.assertEqual({s["label"] for s in lines["onion"]["sources"]}, {"Chili", "Fajitas"})
+        self.assertEqual(lines["olive oil"]["amount"], "6 tbsp")
+        self.assertEqual(lines["ground beef"]["amount"], "2 lb")
+        self.assertTrue(lines["ground beef"]["checked"])
+        self.assertEqual(lines["diced tomato"]["amount"], "1 can + 7.05 oz")
+        self.assertNotIn("water", lines)                                  # never bought
+        self.assertEqual([h["key"] for h in lst["have"]], ["salt"])        # in the pantry: set apart
+        self.assertEqual([d["name"] for d in lst["departments"]][:2], ["produce", "meat & seafood"])
+        self.assertIn("- milk (1 gallon)", S.as_text(lst))
+
+    def test_staples_every_other_week(self):
+        from coconut_barometer.kitchen.shopping import staple_due, week_of
+        import datetime as dt
+        self.assertEqual(week_of(dt.date(2026, 12, 30)).isoformat(), "2026-12-27")
+        self.assertTrue(staple_due("2026-12-27", 2, "2026-12-27"))
+        self.assertFalse(staple_due("2026-12-27", 2, "2027-01-03"))
+        self.assertTrue(staple_due("2026-12-27", 2, "2027-01-10"))
+        self.assertFalse(staple_due("2026-12-27", 4, "2026-12-20"))
+
+
+class WeekApiTest(ApiTest):
+    def test_plan_a_week_and_shop(self):
+        h = self.login()
+        rid = self.c.post("/api/kitchen/recipes", json={"name": "Chili", "servings": "4",
+                                                       "ingredients": "1 lb ground beef\n1 onion, diced\nsalt to taste"}, headers=h).json()["id"]
+        week = "2026-12-30"                                        # any day: it's the week of Sunday the 27th
+        r = self.c.post(f"/api/kitchen/week/{week}/recipes", json={"recipe_id": rid, "servings": 8}, headers=h).json()
+        self.assertEqual(r["recipes"][0]["servings"], 8)
+        self.c.post("/api/kitchen/staples", json={"item": "milk", "qty": 1, "unit": "gallon", "week": week}, headers=h)
+        self.c.post("/api/kitchen/staples", json={"item": "coffee", "every_weeks": 2, "week": "2027-01-03"}, headers=h)
+        self.c.post(f"/api/kitchen/week/{week}/extras", json={"text": "2 onions, paper towels"}, headers=h)
+        self.c.put("/api/kitchen/items", json={"item": "salt", "pantry": "have"}, headers=h)
+        self.c.put("/api/kitchen/items", json={"item": "paper towels", "pantry": "low"}, headers=h)
+        lst = self.c.get("/api/kitchen/list", params={"week": week}).json()
+        self.assertEqual(lst["week"], "2026-12-27")
+        lines = {ln["key"]: ln for d in lst["departments"] for ln in d["lines"]}
+        self.assertEqual(lines["ground beef"]["amount"], "2 lb")      # doubled: 8 servings of a recipe for 4
+        self.assertEqual(lines["onion"]["amount"], "4")               # 2 from the recipe, 2 added
+        self.assertIn("milk", lines)
+        self.assertNotIn("coffee", lines)                              # every other week, from next week
+        self.assertEqual([x["key"] for x in lst["have"]], ["salt"])
+        self.assertEqual(len(lines["paper towel"]["sources"]), 2)     # added, and low in the pantry
+        self.c.put(f"/api/kitchen/list/{week}", json={"key": "paper towel", "checked": True}, headers=h)
+        pantry = {p["key"]: p["pantry"] for p in self.c.get("/api/kitchen/pantry").json()["items"]}
+        self.assertEqual(pantry["paper towel"], "have")              # bought: had again
+        self.assertEqual(self.c.put("/api/kitchen/items", json={"item": "milk", "heb_url": "https://evil.example/x"}, headers=h).status_code, 422)
+        self.assertEqual(self.c.put("/api/kitchen/items", json={"item": "milk", "heb_url": "https://www.heb.com/product-detail/x/123"},
+                                    headers=h).status_code, 200)
+
+    def test_phone_shortcut(self):
+        h = self.login()
+        self.assertEqual(self.c.get("/api/kitchen-shortcut/nope/list.txt").status_code, 404)
+        token = self.c.post("/api/kitchen/shortcut", headers=h).json()["token"]
+        anon = TestClient(self.c.app, base_url="https://testserver")
+        r = anon.post(f"/api/kitchen-shortcut/{token}/add", content="milk, eggs and 2 lb ground beef")
+        self.assertEqual(r.json()["added"], ["milk", "eggs", "ground beef"])
+        self.assertEqual(anon.get(f"/api/kitchen-shortcut/{token}/list.txt").text.split("\n")[:3], ["ground beef", "eggs", "milk"])
+        self.c.delete("/api/kitchen/shortcut", headers=h)
+        self.assertEqual(anon.get(f"/api/kitchen-shortcut/{token}/list.txt").status_code, 404)

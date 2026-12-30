@@ -11,7 +11,8 @@ import json
 import time
 import uuid
 
-from ..kitchen.ingredients import parse_lines
+from ..kitchen.ingredients import RULES_VERSION, parse_line, parse_lines
+from ..kitchen.shopping import key
 from .db import Database
 
 FIELDS = ("name", "description", "ingredients", "directions", "notes", "servings", "prep_time", "cook_time", "total_time",
@@ -63,11 +64,10 @@ class KitchenStore(Database):
         return out
 
     def recipe_lines(self, rid: str) -> list[dict]:
-        rows = self.db.execute(
-            "SELECT l.pos, l.raw, l.heading, l.qty, l.qty_max, l.unit, l.item, l.note, i.department "
-            "FROM recipe_ingredients l LEFT JOIN kitchen_items i ON i.name = lower(l.item) "
-            "WHERE l.recipe_id=? ORDER BY l.pos", (rid,)).fetchall()
-        return [{**dict(r), "heading": bool(r["heading"])} for r in rows]
+        rows = self.db.execute("SELECT pos, raw, heading, qty, qty_max, unit, item, note FROM recipe_ingredients "
+                               "WHERE recipe_id=? ORDER BY pos", (rid,)).fetchall()
+        depts = dict(self.db.execute("SELECT name, department FROM kitchen_items WHERE department IS NOT NULL").fetchall())
+        return [{**dict(r), "heading": bool(r["heading"]), "department": depts.get(key(r["item"] or ""))} for r in rows]
 
     def recipe_count(self) -> int:
         return self.db.execute("SELECT COUNT(*) FROM recipes").fetchone()[0]
@@ -207,6 +207,35 @@ class KitchenStore(Database):
                     self._write_photo(rid, r.get("photo"))
         return counts
 
+    def recipes_reread(self) -> int:
+        """When the rules have improved, read again the recipes only the rules have read. A line whose item
+        isn't in its own text was fixed by hand, and is kept. Returns how many recipes changed."""
+        if str(self.get_meta("ingredient_rules", "")) == str(RULES_VERSION):
+            return 0
+        rows = self.db.execute("SELECT i.recipe_id, i.pos, i.raw, i.heading, i.qty, i.qty_max, i.unit, i.item, i.note "
+                               "FROM recipe_ingredients i JOIN recipes r ON r.id = i.recipe_id "
+                               "WHERE r.parsed_by IS DISTINCT FROM 'claude' ORDER BY i.recipe_id, i.pos").fetchall()
+        by: dict[str, list[dict]] = {}
+        for r in rows:
+            by.setdefault(r["recipe_id"], []).append(dict(r))
+        changed = 0
+        with self.db:
+            for rid, lines in by.items():
+                new = []
+                for ln in lines:
+                    item = (ln["item"] or "").strip().lower()
+                    if item and item not in ln["raw"].lower():
+                        new.append(ln)                          # fixed by hand
+                    else:
+                        new.append(parse_line(ln["raw"]))
+                same = all((a["qty"], a["qty_max"], a["unit"], a["item"], a["note"], bool(a["heading"])) ==
+                           (b["qty"], b["qty_max"], b["unit"], b["item"], b["note"], bool(b["heading"])) for a, b in zip(lines, new))
+                if not same:
+                    self._write_lines(rid, new)
+                    changed += 1
+            self.set_meta("ingredient_rules", RULES_VERSION)
+        return changed
+
     # ---- reading the ingredients with Claude ----------------------------------------------------
     def recipes_to_parse(self, limit: int = 5) -> list[dict]:
         """Recipes whose ingredients only the rules have read, and how many are left."""
@@ -229,15 +258,15 @@ class KitchenStore(Database):
 
     # ---- items ----------------------------------------------------------------------------------
     def item_department_set(self, item: str, department: str, only_new: bool = False) -> None:
-        name = item.strip().lower()
+        name = key(item)
         if not name:
             return
         with self.db:
             have = self.db.execute("SELECT department FROM kitchen_items WHERE name=?", (name,)).fetchone()
-            if have and only_new:
+            if have and have["department"] and only_new:
                 return
             if have:
                 self.db.execute("UPDATE kitchen_items SET department=?, updated_at=? WHERE name=?", (department, int(time.time()), name))
             else:
-                self.db.execute("INSERT INTO kitchen_items (name, department, updated_at) VALUES (?, ?, ?)",
-                                (name, department, int(time.time())))
+                self.db.execute("INSERT INTO kitchen_items (name, display, department, updated_at) VALUES (?, ?, ?, ?)",
+                                (name, item.strip(), department, int(time.time())))

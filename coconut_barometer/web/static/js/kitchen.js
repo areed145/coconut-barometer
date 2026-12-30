@@ -7,6 +7,7 @@
 // Each ingredient line is read into quantity, unit, item and note: by rules at once, then by Claude on request
 // (kitchen/ingredients.py), which also files each item under its store department for the shopping list.
 import { html, useState, useEffect, useRef, api, upload, toast, go, DropZone } from "./lib.js";
+import { AddToWeek } from "./kitchen_week.js";
 
 const UNIT_PLURAL = { cup: "cups", clove: "cloves", can: "cans", jar: "jars", package: "packages", bunch: "bunches", head: "heads",
   stalk: "stalks", sprig: "sprigs", slice: "slices", stick: "sticks", pinch: "pinches", dash: "dashes", piece: "pieces", bag: "bags",
@@ -216,6 +217,7 @@ export function RecipePage({ id }) {
           ${r.categories.length > 0 && html`<div class="chips">${r.categories.map((c) => html`<a class="chip" href=${"#/kitchen?category=" + encodeURIComponent(c)}>${c}</a>`)}</div>`}
           <div class="actions kactions">
             <button class="primary" onClick=${() => setCooking(true)}>Cook</button>
+            <${AddToWeek} recipe=${r} servings=${base ? want : null} />
             <a class="button" href=${`#/kitchen/recipe/${id}/edit`}>Edit</a>
             <a class="button" href=${`/api/kitchen/recipes/${id}/paprika`} download>Export for Paprika</a>
             <button class="link danger" onClick=${remove}>Delete</button>

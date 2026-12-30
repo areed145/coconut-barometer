@@ -77,7 +77,11 @@ CREATE TABLE IF NOT EXISTS artist_profiles (artist TEXT PRIMARY KEY, scenes TEXT
 CREATE TABLE IF NOT EXISTS recipes (id TEXT PRIMARY KEY, name TEXT, description TEXT, ingredients TEXT, directions TEXT, notes TEXT, servings TEXT, prep_time TEXT, cook_time TEXT, total_time TEXT, source TEXT, source_url TEXT, image_url TEXT, categories TEXT, rating INTEGER, difficulty TEXT, nutrition TEXT, created TEXT, paprika_uid TEXT, paprika_hash TEXT, fingerprint TEXT, imported_at BIGINT, updated_at BIGINT, edited_at BIGINT, has_photo BOOLEAN, parsed_by TEXT);
 CREATE TABLE IF NOT EXISTS recipe_ingredients (recipe_id TEXT, pos INTEGER, raw TEXT, heading BOOLEAN, qty DOUBLE, qty_max DOUBLE, unit TEXT, item TEXT, note TEXT);
 CREATE TABLE IF NOT EXISTS recipe_photos (recipe_id TEXT, data BLOB);
-CREATE TABLE IF NOT EXISTS kitchen_items (name TEXT PRIMARY KEY, department TEXT, updated_at BIGINT);
+CREATE TABLE IF NOT EXISTS kitchen_items (name TEXT PRIMARY KEY, department TEXT, updated_at BIGINT, display TEXT, pantry TEXT, location TEXT, heb_url TEXT);
+CREATE TABLE IF NOT EXISTS staples (id TEXT PRIMARY KEY, item TEXT, qty DOUBLE, unit TEXT, note TEXT, every_weeks INTEGER, created_week TEXT, created_at BIGINT);
+CREATE TABLE IF NOT EXISTS week_recipes (week TEXT, recipe_id TEXT, servings DOUBLE, day TEXT, cooked BOOLEAN, added_by TEXT, added_at BIGINT);
+CREATE TABLE IF NOT EXISTS list_extras (id TEXT, week TEXT, item TEXT, qty DOUBLE, unit TEXT, note TEXT, added_by TEXT, added_at BIGINT);
+CREATE TABLE IF NOT EXISTS list_state (week TEXT, key TEXT, checked BOOLEAN, hidden BOOLEAN, "at" BIGINT, "by" TEXT);
 """
 
 
@@ -379,7 +383,7 @@ class Connection:
         self.raw.close()
 
 
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 
 
 def is_sqlite_file(path) -> bool:
@@ -478,8 +482,29 @@ class Database:
         if 0 < version < 23:                    # v23: which house's receiver heard each plane; all until now were Lake's
             self.db.execute("ALTER TABLE adsb_positions ADD COLUMN IF NOT EXISTS house TEXT DEFAULT 'lake'")
         # v24: the Kitchen's recipes, their ingredients and photos, and the items' departments: new tables (SCHEMA)
+        if 0 < version < 25:                    # v25: the week, the list and the pantry (new tables); items keyed as the
+            self._kitchen_items_v25()           # list matches them, with a pantry status, a place and an H-E-B link
         if version != SCHEMA_VERSION:           # written only when it differs, so opening a connection never writes
             self.set_meta("schema_version", SCHEMA_VERSION)
+        if hasattr(self, "recipes_reread"):     # the ingredient rules improved since these recipes were read
+            self.recipes_reread()
+
+    def _kitchen_items_v25(self) -> None:
+        from ..kitchen.shopping import key
+
+        for col in ("display", "pantry", "location", "heb_url"):
+            self.db.execute(f"ALTER TABLE kitchen_items ADD COLUMN IF NOT EXISTS {col} TEXT")
+        rows = self.db.execute("SELECT name, department, updated_at FROM kitchen_items").fetchall()
+        merged: dict[str, tuple] = {}
+        for name, dept, at in rows:
+            merged.setdefault(key(name), (name, dept, at))
+        with self.db:                           # a new table, not delete-and-insert: DuckDB's key index can refuse that
+            self.db.execute("CREATE TABLE kitchen_items_v25 (name TEXT PRIMARY KEY, department TEXT, updated_at BIGINT, "
+                            "display TEXT, pantry TEXT, location TEXT, heb_url TEXT)")
+            self.db.executemany("INSERT INTO kitchen_items_v25 (name, display, department, updated_at) VALUES (?, ?, ?, ?)",
+                                [(k, n, d, a) for k, (n, d, a) in merged.items()])
+            self.db.execute("DROP TABLE kitchen_items")
+            self.db.execute("ALTER TABLE kitchen_items_v25 RENAME TO kitchen_items")
 
     def _igate_details(self) -> None:
         import warnings

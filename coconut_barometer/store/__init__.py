@@ -17,6 +17,7 @@ One connection, methods grouped by area:
   visitors.py    the site's own visitors: page views, link previews, and each day's totals once pruned
   music.py       Apple Music listening history
   kitchen.py     the Kitchen's recipes (imported from Paprika or added here) and grocery items
+  grocery.py     the Kitchen's week: staples, the week's recipes and extras, the list's ticks, the pantry
 
 Tables
   photos           mirror of your photos (refreshed on every sync)
@@ -57,7 +58,10 @@ Tables
   mb_recordings    each track looked up on MusicBrainz (found or not); mb_credits: who its recording credits;
                    mb_artists, mb_artist_rels: the matched artists' bands and collaborations (musicbrainz.py)
   recipes          the Kitchen's recipes; recipe_ingredients: each ingredient line read into qty / unit / item / note;
-                   recipe_photos: each recipe's photo (JPEG); kitchen_items: each grocery item's store department
+                   recipe_photos: each recipe's photo (JPEG); kitchen_items: each grocery item (keyed as the list
+                   matches it) with its store department, pantry status and place, and H-E-B product link
+  staples          things bought most weeks, and how often; week_recipes: the recipes planned each week (by its
+                   Sunday); list_extras: one-off items on a week's list; list_state: a week's ticked and hidden lines
   meta             key/values: schema_version, nsid, last_sync, licenses
 """
 from __future__ import annotations
@@ -71,6 +75,7 @@ from .cache import CacheStore
 from .db import SCHEMA_VERSION, Database, SchemaTooNew
 from .engagement import EngagementStore
 from .gallery import GalleryStore
+from .grocery import GroceryStore
 from .kitchen import KitchenStore
 from .library import LibraryStore
 from .music import MusicStore
@@ -86,7 +91,7 @@ __all__ = ["Store", "Database", "SCHEMA_VERSION", "SchemaTooNew"]
 
 class Store(LibraryStore, CacheStore, QueueStore, EngagementStore, StatsStore, AuthStore, AlertsStore,
             GalleryStore, AnalyticsStore, SettingsStore, WeatherStore, QcStore, AprsStore, AdsbStore, VisitorsStore, MusicStore,
-            KitchenStore):
+            KitchenStore, GroceryStore):
     def counts(self) -> dict[str, int]:
         q = lambda sql: self.db.execute(sql).fetchone()[0]
         return {
