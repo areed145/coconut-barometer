@@ -91,7 +91,7 @@ The API behind the public pages (photos, albums, map, weather, APRS, share links
 
 | API | |
 |---|---|
-| `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout` | login (returns the CSRF token; from the home network, `session` signs you in) |
+| `POST /api/auth/login`, `GET /api/auth/session`, `POST /api/auth/logout` | login (returns the CSRF token, and the commit that runs, for the menu; from the home network, `session` signs you in) |
 | `GET /api/auth/methods`, `GET /auth/access` | which ways in the login page offers; where Cloudflare Access sends you (a session from its token, then back) |
 | `GET /api/auth/places`, `GET /api/grafana/glance` | your other apps for the menu and top bar; Grafana's address and dashboards for the Home card and Grafana page |
 | `GET /api/photos?q=&sort=&media=&album=&limit=&offset=`, `/api/photos/{id}`, `/api/albums`, `/api/albums/{id}` | gallery: image sizes up to 2048 px, EXIF, albums, engagement |

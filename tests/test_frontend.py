@@ -617,7 +617,7 @@ class FrontendTest(unittest.TestCase):
         admin, main, page = js("admin.js"), js("main.js"), js("alerts_log.js")
         self.assertNotIn("/api/push/history", admin)                       # Settings no longer loads them
         self.assertIn('<a href="#/alerts">See sent alerts →</a>', admin)
-        self.assertIn('href="#/alerts" onClick=${() => setOpen(false)}>Alerts</a>', main)
+        self.assertIn('{ label: "Alerts", href: "#/alerts" }', main)
         self.assertIn(": route[1] ? html`<${AlertPage} at=${route[1]} alertKey=${route[2]} />`", main)
         self.assertIn(": html`<${AlertsLog} />`;", main)
         self.assertIn('api("/api/push/history", { params: { kind: f.kind, failed: f.failed || "", before: before || "" } })', page)
