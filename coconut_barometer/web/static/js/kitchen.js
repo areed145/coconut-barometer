@@ -24,6 +24,12 @@ export function fmtQty(q) {
   return whole ? `${whole}${sign}` : sign || "0";
 }
 const unitLabel = (unit, qty) => (!unit ? "" : qty !== null && qty > 1 && UNIT_PLURAL[unit] ? UNIT_PLURAL[unit] : unit);
+// "SERVES 4", "Yields: 6 servings", "4 to 6" -> "serves 4", "6 servings", "serves 4 to 6"; "4 pizza crusts" stays.
+export function servesLabel(s) {
+  const t = (s || "").trim().replace(/^(servings|serves|serving|yields?|makes)\s*:?\s*/i, "");
+  if (!t) return "";
+  return /^[\d\s.+\-–to]+$/i.test(t) ? `serves ${t.replace(/\s*\+$/, "+")}` : t;
+}
 const baseServings = (s) => { const m = /\d+/.exec(s || ""); return m ? Number(m[0]) : null; };
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
 const photoUrl = (id, v) => `/api/kitchen/recipes/${id}/photo${v ? `?v=${v}` : ""}`;
@@ -83,7 +89,7 @@ export function Recipes({ params }) {
       ${data.recipes.map((r) => html`<a key=${r.id} class="krecipe" href=${"#/kitchen/recipe/" + r.id}>
         ${r.has_photo ? html`<img src=${photoUrl(r.id, r.updated_at)} alt="" loading="lazy" />` : html`<div class="kphoto-none" aria-hidden="true">🍲</div>`}
         <span class="kname">${r.name}</span>
-        <span class="kmeta muted">${[r.total_time, r.servings && `serves ${r.servings}`].filter(Boolean).join(" · ")} <${Stars} n=${r.rating} /></span>
+        <span class="kmeta muted">${[r.total_time, servesLabel(r.servings)].filter(Boolean).join(" · ")} <${Stars} n=${r.rating} /></span>
       </a>`)}</div>`}`;
 }
 
