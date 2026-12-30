@@ -241,7 +241,9 @@ header.top { position: sticky; top: 0; z-index: 20; display: grid; grid-template
 header.top .lead { display: flex; align-items: center; gap: var(--s3); }
 header.top .sites:empty { display: none; }
 header.top .brand { display: flex; align-items: center; gap: var(--s2); line-height: 1.1; text-decoration: none; white-space: nowrap; }
-header.top .logo { width: 46px; }
+/* The menu button moves the logo aside after the page is drawn. The padding keeps the whole glow inside the logo's own box, so
+   the browser clears all of it from the old place; without it, bits stayed around the button. The margin gives the space back. */
+header.top .logo { box-sizing: content-box; width: 46px; max-width: none; padding: 16px; margin: -16px; pointer-events: none; }
 header.top .brand-name { color: var(--fg); font-size: var(--text-lg); font-weight: 700; }
 header.top nav.tabs { overflow-x: auto; scrollbar-width: none; }
 header.top nav.tabs::-webkit-scrollbar { display: none; }
