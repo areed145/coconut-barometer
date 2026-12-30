@@ -9,7 +9,7 @@ import { Period, dates, periodSpan, periodName, usePeriod } from "./period.js";
 import { RangeChart, Plot } from "./igate.js";
 import { compass } from "./units.js";
 import { AdsbMap, altText, paths } from "./adsb_map.js";
-import { overflights } from "./adsb_transit.js";
+import { overflights, airportCounts, usesAirport, AIRPORTS } from "./adsb_transit.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Live: the planes in the air now, each with its current flight (the last 6 hours' tracks, refreshed every 30 s);
@@ -135,8 +135,17 @@ export function Adsb() {
   useEffect(() => { if (live?.houses && !live.houses.includes(house)) pickHouse("lake"); }, [live]);
   const [hide, setHide] = useState(() => { try { return localStorage.getItem("adsb:hide-through") === "1"; } catch { return false; } });
   const hideThrough = (on) => { setHide(on); try { localStorage.setItem("adsb:hide-through", on ? "1" : "0"); } catch { /* this visit only */ } };
-  // Planes just passing through (high, level and straight: adsb_transit.js), hidden from the map when asked
-  const through = useMemo(() => overflights(tracks, live?.aircraft), [tracks, live]);
+  // Each flight's airports and the planes just passing through (adsb_transit.js), for the map's filters: passing
+  // through is judged from the receiver, since an airport nearby makes its flights local.
+  const homeAt = d?.home || live?.receiver;
+  const through = useMemo(() => overflights(tracks, live?.aircraft, homeAt), [tracks, live, homeAt?.lat, homeAt?.lon]);
+  const counts = useMemo(() => airportCounts(through), [through]);
+  // Airport: only the flights that took off from or landed at one (each house keeps its own pick), and which way
+  const [airport, setAirport] = useState(() => { try { return localStorage.getItem(`adsb:airport:${house}`) || ""; } catch { return ""; } });
+  useEffect(() => { try { setAirport(localStorage.getItem(`adsb:airport:${house}`) || ""); } catch { setAirport(""); } }, [house]);
+  const pickAirport = (c) => { setAirport(c); try { localStorage.setItem(`adsb:airport:${house}`, c); } catch { /* this visit only */ } };
+  const [way, setWay] = useState(() => { try { return localStorage.getItem("adsb:airport-way") || "both"; } catch { return "both"; } });
+  const pickWay = (w) => { setWay(w); try { localStorage.setItem("adsb:airport-way", w); } catch { /* this visit only */ } };
   useEffect(() => {
     let alive = true;
     const load = () => api("/api/adsb/live", { params: { house } }).then((x) => alive && setLive(x)).catch(() => {});
@@ -171,6 +180,13 @@ export function Adsb() {
     { key: "altitude", label: "Altitude", num: true, fmt: (m) => altText(d.units, m) },
     { key: "ts", label: "Heard", num: true, fmt: (ts) => when(ts) },
   ];
+  const onMap = view !== "cells" || period === "live";
+  const shownTracks = !tracks ? tracks : airport ? tracks.filter((p) => usesAirport(through.ends.get(p), airport, way))
+    : hide ? tracks.filter((p) => !through.paths.has(p)) : tracks;
+  const shownLive = airport ? air.filter((a) => usesAirport(through.live.get(a.hex), airport, way))
+    : hide ? air.filter((a) => !through.hexes.has(a.hex)) : air;
+  const listed = airport && !counts.some(([c]) => c === airport)
+    ? [...counts, [airport, AIRPORTS.find((ap) => ap[0] === airport)?.[1] || airport, { to: 0, from: 0 }]] : counts;
   const far = (d.farthest || []).map((r) => ({ ...r, bearing: home ? bearing(home, r) : null }));
   return html`
     <div class="toolbar">
@@ -184,9 +200,17 @@ export function Adsb() {
         <select aria-label="Grid cell" value=${cell} onChange=${(e) => setCell(e.target.value)}>
           ${CELLS.map(([v, label]) => html`<option key=${v} value=${v}>${label}</option>`)}
         </select></label>`}
-      ${(view !== "cells" || period === "live") && html`<label class="muted small" title="Flights that stayed high (most of their points at 10,000 ft or more), roughly level and straight: airliners crossing the area or stepping down far from it">
+      ${onMap && listed.length > 0 && html`<label class="muted small" title="Only the flights that took off from or landed at this airport. A track counts when it starts or ends near the field, low and heading away or in: the receiver often loses a plane before it touches down.">Airport
+        <select aria-label="Airport" value=${airport} onChange=${(e) => pickAirport(e.target.value)}>
+          <option value="">All</option>
+          ${listed.map(([c, name, n]) => html`<option key=${c} value=${c}>${c} · ${name} (${num(n.to)} in, ${num(n.from)} out)</option>`)}
+        </select></label>`}
+      ${onMap && airport && html`<span class="seg" role="group" aria-label="Arrivals or departures">${[["both", "Both"], ["to", "Arrivals"], ["from", "Departures"]].map(([w, label]) => html`<button
+        key=${w} class=${way === w ? "primary" : ""} aria-pressed=${way === w} onClick=${() => pickWay(w)}>${label}</button>`)}</span>`}
+      ${onMap && !airport && html`<label class="muted small" title="Flights that didn't take off or land at an airport near the receiver, stayed above 3,000 ft and didn't circle: airliners crossing, climbing or coming down to airports farther off">
         <input type="checkbox" checked=${hide} onChange=${(e) => hideThrough(e.target.checked)} /> Hide overflights
         ${hide && html` (${num(period === "live" ? through.hexes.size : through.paths.size)} hidden)`}</label>`}
+      ${onMap && airport && html`<span class="muted small">${num(period === "live" ? shownLive.length : shownTracks?.length || 0)} shown</span>`}
     </div>
     <div class="kpis">
       <${Tile} label="In the air now" value=${num(air.filter((a) => a.lat != null).length)} note=${feed?.state === "reading" ? `${num(air.length)} heard` : feed?.state || "…"} />
@@ -197,8 +221,8 @@ export function Adsb() {
       <${Tile} label="Farthest" value=${len(d.units, dist?.max_km)} note=${dist?.p90_km != null ? `90% within ${len(d.units, dist.p90_km)}` : ""} />
     </div>
     ${quiet && html`<p class="muted">Nothing kept yet.${signedIn() ? html` Set the receiver's feed under <a href="#/settings/adsb">Settings → ADS-B</a>.` : ""}</p>`}
-    <${AdsbMap} key=${house} tracks=${hide && tracks ? tracks.filter((p) => !through.paths.has(p)) : tracks}
-      live=${hide ? air.filter((a) => !through.hexes.has(a.hex)) : air} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
+    <${AdsbMap} key=${house} tracks=${shownTracks}
+      live=${shownLive} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
     ${sel && html`<${Picked} hex=${sel} house=${house} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
     ${dist && html`<div class="card">
       <h2>How far</h2>
