@@ -242,7 +242,7 @@ header.top .lead { display: flex; align-items: center; gap: var(--s3); }
 header.top .sites:empty { display: none; }
 header.top .brand { display: flex; align-items: center; gap: var(--s2); line-height: 1.1; text-decoration: none; white-space: nowrap; }
 header.top .logo { width: 46px; }
-header.top .brand-name { color: var(--fg); font-size: var(--text-lg); font-weight: 700; text-transform: lowercase; }
+header.top .brand-name { color: var(--fg); font-size: var(--text-lg); font-weight: 700; }
 header.top nav.tabs { overflow-x: auto; scrollbar-width: none; }
 header.top nav.tabs::-webkit-scrollbar { display: none; }
 .account { display: flex; align-items: center; gap: var(--s3); white-space: nowrap; }
@@ -263,7 +263,7 @@ main.page { padding: var(--s4) calc(var(--gutter) + var(--safe-r)) calc(var(--s6
 .home { max-width: 1080px; margin: 0 auto; }
 .home-head { text-align: center; margin: var(--s5) 0 var(--s6); }
 .home-head .logo.hero { width: 132px; margin-bottom: var(--s3); }
-.home-head .site-name { text-transform: lowercase; font-size: 32px; letter-spacing: -.01em; margin: 0 0 var(--s1); }
+.home-head .site-name { font-size: 32px; letter-spacing: -.01em; margin: 0 0 var(--s1); }
 .home-head p { margin: 0; font-size: var(--text-md); }
 .home > .health { margin: 0 0 var(--s4); }
 .homecards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); grid-auto-flow: dense; gap: var(--s4); }
@@ -368,7 +368,7 @@ nav.tabs .health-dot, .homelinks .health-dot { margin-left: var(--s2); vertical-
 
 /* sign-in and first-run setup */
 .login { max-width: 360px; margin: 8vh auto; padding: var(--s5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-md); }
-.login .site-name { text-transform: lowercase; margin: 0 0 var(--s4); text-align: center; font-size: var(--text-xl); }
+.login .site-name { margin: 0 0 var(--s4); text-align: center; font-size: var(--text-xl); }
 .login input { width: 100%; }
 .login button { width: 100%; margin-top: var(--s4); }
 .login a.button { display: flex; align-items: center; justify-content: center; min-height: var(--control-h); margin-top: var(--s4);
@@ -727,7 +727,6 @@ button.svc.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--a
 }
 /* phones and narrow windows: logo + account on one row; below it the first four pages and More, in equal cells */
 @media (max-width: 760px) {
-  :root { --header-h: 100px; }
   header.top { grid-template-columns: minmax(0, 1fr) auto; }
   header.top .lead, header.top .brand { min-width: 0; }
   header.top .logo { width: 38px; flex: none; }
