@@ -1,6 +1,6 @@
 // The app shell: first-run setup, top bar (tabs, review count, the Status dot), and the pages: Home (#/), Photos, Weather,
 // Radar, APRS and ADS-B are public; Review, Analytics, Music, Visitors, Grafana, Digest, Status and Settings need a login (and their tabs only show once signed in).
-import { html, render, useState, useEffect, useRef, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote } from "./lib.js";
+import { html, render, useState, useEffect, useRef, api, setCsrf, useRoute, Toasts, photosLink, loadTheme, every, StatusDot, OfflineNote, themeChoice, setThemeChoice } from "./lib.js";
 import { Home } from "./home.js";
 
 // Every page but Home (the landing page, which comes with the app) loads its code the first time it's
@@ -121,29 +121,28 @@ function useSwitcher(signedIn, slot) {
   return on;
 }
 
-function AccountMenu({ username, places, onLogout, onSettings }) {     // username null: a visitor
-  const [open, setOpen] = useState(false);
+// The menu at the right (site-menu.js): your pages, the docs and the code, light or dark, who you are, and the version. It's drawn
+// outside Preact, in `at`, and told what changed. username null: a visitor, who gets all but the pages and the version.
+const NONE = [];
+const CODE = "https://github.com/areed145/coconut-barometer";
+const DOCS = "https://areed145.github.io/coconut-barometer/";
+function SiteMenu({ username, commit, places, onLogout }) {
+  const at = useRef(null), menu = useRef(null);
+  const logout = useRef(onLogout); logout.current = onLogout;
   useEffect(() => {
-    if (!open) return;
-    const close = (e) => { if (!e.target.closest?.(".menu")) setOpen(false); };
-    const esc = (e) => e.key === "Escape" && setOpen(false);
-    document.addEventListener("click", close); document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  return html`<div class="menu">
-    <button class=${"link burger" + (onSettings ? " on" : "")} aria-label="Menu" aria-haspopup="menu" aria-expanded=${open}
-      onClick=${() => setOpen(!open)}>☰</button>
-    ${open && (username ? html`<div class="menu-pop" role="menu">
-      <div class="who muted">${username}</div>
-      <a role="menuitem" href="#/alerts" onClick=${() => setOpen(false)}>Alerts</a>
-      <a role="menuitem" href="#/settings" onClick=${() => setOpen(false)}>Settings</a>
-      ${places.length > 0 && html`<hr />${places.map((p) => html`<a key=${p.url} role="menuitem" href=${p.url}>${p.name} ↗</a>`)}<hr />`}
-      <button class="link" role="menuitem" onClick=${onLogout}>Sign out</button>
-    </div>` : html`<div class="menu-pop" role="menu">
-      <a role="menuitem" href=${"#/login?next=" + encodeURIComponent(location.hash || "#/")}
-         onClick=${() => setOpen(false)}>Sign in</a>
-    </div>`)}
-  </div>`;
+    menu.current = window.KKSiteMenu?.mount(at.current, { name: "Coconut Barometer", docs: DOCS, repo: CODE,
+      theme: { get: themeChoice, set: setThemeChoice } });
+    return () => at.current?.replaceChildren();
+  }, []);
+  useEffect(() => {
+    menu.current?.update({
+      actions: username ? [{ label: "Alerts", href: "#/alerts" }, { label: "Settings", href: "#/settings" },
+        ...places.map((p) => ({ label: p.name, href: p.url }))] : [],
+      account: username ? { name: username, signOut: () => logout.current() }
+        : { signIn: () => { location.hash = "#/login?next=" + encodeURIComponent(location.hash || "#/"); } },
+      version: commit ? { commit, repo: CODE } : null });
+  }, [username, commit, places]);
+  return html`<div class="account" ref=${at}></div>`;
 }
 
 // Scroll a tab's own row (not the page) just enough to show it.
@@ -311,9 +310,7 @@ function Shell({ session, onLogin, onLogout }) {       // session null: a visito
         ${more.map((m) => html`<a key=${m.href} href=${m.href} class=${"ovf" + (m.on ? " on" : "")}>${m.label}${m.extra}</a>`)}
         <${MoreTab} items=${more} />
       </nav>
-      <div class="account">
-        <${AccountMenu} username=${session?.username} places=${showPlaces ? places : []} onLogout=${logout} onSettings=${tab === "settings" || tab === "alerts"} />
-      </div>
+      <${SiteMenu} username=${session?.username} commit=${session?.commit} places=${showPlaces ? places : NONE} onLogout=${logout} />
     </header>
     <${OfflineNote} />
     <main class="page">${subtabs}${page}</main>`;

@@ -123,6 +123,14 @@ class AppTest(Base):
                 {"name": "Trends", "url": "https://trends.example.net", "nav": False, "grafana": True},
                 {"name": "Entities", "url": "https://e.example.net", "nav": True, "grafana": False}])
 
+    def test_the_session_says_which_commit_runs(self):
+        login = {"username": "owner", "password": "correct horse battery"}
+        with mock.patch.dict(os.environ, {"RENDER_GIT_COMMIT": "", "PASSWORD_LOGIN": "1"}):
+            self.assertNotIn("commit", self.c.post("/api/auth/login", json=login).json())
+        with mock.patch.dict(os.environ, {"RENDER_GIT_COMMIT": "0123abc", "PASSWORD_LOGIN": "1"}):
+            self.assertEqual(self.c.post("/api/auth/login", json=login).json()["commit"], "0123abc")
+            self.assertEqual(self.c.get("/api/auth/session").json()["commit"], "0123abc")
+
     def test_switcher(self):
         self.assertEqual(self.c.get("/api/auth/switcher").status_code, 401)       # signed in only
         with mock.patch.object(access, "from_home", return_value=True), tempfile.TemporaryDirectory() as d:

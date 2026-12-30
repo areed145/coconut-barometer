@@ -54,7 +54,13 @@ def start_session(rt, db, request: Request, response: Response, username: str) -
     response.set_cookie(COOKIE, token, max_age=days * 86400, httponly=True, samesite="strict",
                         secure=rt.cfg["web"]["secure_cookies"], path="/")
     mark_owner(response, rt)
-    return {"username": username, "csrf": csrf}
+    return {"username": username, "csrf": csrf, **running()}
+
+
+def running() -> dict:
+    """The commit this server runs, for the menu: from the environment (RENDER_GIT_COMMIT), so not in a run by hand."""
+    commit = os.environ.get("RENDER_GIT_COMMIT", "")
+    return {"commit": commit} if commit else {}
 
 
 @router.get("/session")
@@ -63,11 +69,11 @@ def current(request: Request, response: Response, db=Depends(store), rt=Depends(
     token = request.cookies.get(COOKIE)
     sess = db.session(token_hash(token)) if token else None
     if not sess and access.from_home(request) and (sess := access.home_session(db, rt)):
-        return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"], "home": True}
+        return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"], "home": True, **running()}
     if not sess:
         raise HTTPException(401, "not logged in")
     mark_owner(response, rt)            # also devices signed in before visitors were counted
-    return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"]}
+    return {"username": sess["username"], "csrf": sess["csrf"], "expires_at": sess["expires_at"], **running()}
 
 
 @router.get("/places")

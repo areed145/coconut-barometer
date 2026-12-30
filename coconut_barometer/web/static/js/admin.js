@@ -1,5 +1,5 @@
 // Settings (layered over config.yaml), API keys, account and sessions.
-import { html, useState, useEffect, useRef, api, download, upload, toast, ago, until, day, loadTheme, themeChoice, setThemeChoice, every } from "./lib.js";
+import { html, useState, useEffect, useRef, api, download, upload, toast, ago, until, day, loadTheme, themeChoice, setThemeChoice, useThemeTick, every } from "./lib.js";
 import { RestoreBackup } from "./setup.js";
 import { WxStations } from "./weather.js";
 import { IOS } from "./device.js";
@@ -14,11 +14,11 @@ const NUMERIC = new Set(["lat", "lon", "radius_km", "radius_m"]);
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
 function ThemeSetting() {
-  const [choice, setChoice] = useState(themeChoice());
-  const change = (e) => { const value = e.target.value; setChoice(value); setThemeChoice(value); };
+  useThemeTick();                                       // the menu in the top bar has it too
+  const change = (e) => setThemeChoice(e.target.value);
   return html`<div class="card theme-setting">
     <label for="interface-theme"><b>Interface theme</b></label>
-    <select id="interface-theme" value=${choice} onChange=${change}>
+    <select id="interface-theme" value=${themeChoice()} onChange=${change}>
       <option value="auto">Auto (follow this device)</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>
