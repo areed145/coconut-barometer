@@ -85,26 +85,38 @@ export function transiting(pts, home, e = ends(pts)) {
   return run < 5 || km(pts[0], pts[pts.length - 1]) >= TRANSIT.straight * run;   // under 5 km heard: too short to judge a turn
 }
 
-// For every track (paths()) and every plane in the air now: which airport it came from and went to, and whether it's
-// passing through. A plane in the air is judged on its current flight (its last track, if heard within 10 minutes)
-// up to where it is now, so "to" is the airport it's coming down to.
-export function overflights(tracks, live, home) {
-  const out = { paths: new Set(), hexes: new Set(), ends: new Map(), live: new Map() }, last = new Map();
+// For every track (paths()): which airport it came from and went to, and whether it's passing through. `last` is each
+// plane's latest track, for liveTags. The heavy part: done when the tracks change, not on every live refresh.
+export function trackTags(tracks, home) {
+  const out = { paths: new Set(), ends: new Map(), last: new Map() };
   for (const p of tracks || []) {
     const e = ends(p.pts);
     out.ends.set(p, e);
     if (transiting(p.pts, home, e)) out.paths.add(p);
-    last.set(p.hex, p);                     // in time order: the last one stays
+    out.last.set(p.hex, p);                 // in time order: the last one stays
   }
+  return out;
+}
+
+// Every plane in the air now, judged on its current flight (its last track, if heard within 10 minutes) up to where it
+// is now, so "to" is the airport it's coming down to. tagged: trackTags'.
+export function liveTags(live, tagged, home) {
+  const out = { hexes: new Set(), live: new Map() };
   for (const a of live || []) {
     if (a.lat == null) continue;
-    const p = last.get(a.hex), here = [a.lon, a.lat, a.ground ? null : a.altitude, a.ts, a.ground ? 1 : 0];
+    const p = tagged?.last.get(a.hex), here = [a.lon, a.lat, a.ground ? null : a.altitude, a.ts, a.ground ? 1 : 0];
     const pts = p && a.ts - p.pts[p.pts.length - 1][3] < 600 ? [...p.pts, here] : [here];
     const e = ends(pts);
     out.live.set(a.hex, e);
     if (transiting(pts, home, e)) out.hexes.add(a.hex);
   }
   return out;
+}
+
+// Both at once: {paths, ends} of the tracks and {hexes, live} of the planes in the air.
+export function overflights(tracks, live, home) {
+  const t = trackTags(tracks, home);
+  return { ...t, ...liveTags(live, t, home) };
 }
 
 // How many tracks each airport had, arriving and departing, busiest first: [[code, name, {to, from}], …].
@@ -119,3 +131,21 @@ export function airportCounts(o) {
 }
 // Whether a flight's ends match the Airport filter: code, and way ("both", "to": arrivals, "from": departures).
 export const usesAirport = (e, code, way = "both") => !!e && (way !== "from" && e.to === code || way !== "to" && e.from === code);
+
+// Color by airport: each house's three busiest airports get a color of their own, the same at every window (it follows
+// the airport, never its rank), the rest share one, and a flight that used none is gray. Only three: on a map every
+// pair of colors sits side by side somewhere, and past three they can't all be told apart (colorblind or not).
+export const AIRPORT_COLORS = { lake: ["IAH", "CXO", "DWH"], hewie: ["IAH", "HOU", "DWH"] };
+const HUES = { light: [[37, 125, 224], [244, 114, 48], [0, 184, 148]], dark: [[51, 140, 237], [231, 102, 36], [0, 168, 136]] };
+const OTHER = { light: [45, 45, 45], dark: [235, 235, 235] }, NONE = [150, 150, 150];
+// The airport a flight is colored by: the one it landed at, else the one it took off from; with the Airport filter's
+// Departures (way "from"), the one it took off from.
+export const airportOf = (e, way = "both") => (!e ? null : way === "from" ? e.from : way === "to" ? e.to : e.to || e.from);
+// [r, g, b] of an airport (null: none) at a house, and the key: [[label, [r, g, b]], …].
+export function airportColor(code, house, dark) {
+  if (!code) return NONE;
+  const i = (AIRPORT_COLORS[house] || AIRPORT_COLORS.lake).indexOf(code), m = dark ? "dark" : "light";
+  return i >= 0 ? HUES[m][i] : OTHER[m];
+}
+export const airportKey = (house, dark) => [...(AIRPORT_COLORS[house] || AIRPORT_COLORS.lake).map((c) => [c, airportColor(c, house, dark)]),
+  ["Other", airportColor("other", house, dark)], ["None", NONE]];

@@ -9,7 +9,7 @@ import { Period, dates, periodSpan, periodName, usePeriod } from "./period.js";
 import { RangeChart, Plot } from "./igate.js";
 import { compass } from "./units.js";
 import { AdsbMap, altText, paths } from "./adsb_map.js";
-import { overflights, airportCounts, usesAirport, AIRPORTS } from "./adsb_transit.js";
+import { trackTags, liveTags, airportCounts, usesAirport, airportOf, AIRPORTS } from "./adsb_transit.js";
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 // Live: the planes in the air now, each with its current flight (the last 6 hours' tracks, refreshed every 30 s);
@@ -138,14 +138,22 @@ export function Adsb() {
   // Each flight's airports and the planes just passing through (adsb_transit.js), for the map's filters: passing
   // through is judged from the receiver, since an airport nearby makes its flights local.
   const homeAt = d?.home || live?.receiver;
-  const through = useMemo(() => overflights(tracks, live?.aircraft, homeAt), [tracks, live, homeAt?.lat, homeAt?.lon]);
-  const counts = useMemo(() => airportCounts(through), [through]);
+  // The tracks are tagged when they change (every minute or so); the live refresh (every 5 s) tags only the planes in the air.
+  const tagged = useMemo(() => trackTags(tracks, homeAt), [tracks, homeAt?.lat, homeAt?.lon]);
+  const flying = useMemo(() => liveTags(live?.aircraft, tagged, homeAt), [tagged, live]);
+  const through = { ...tagged, ...flying };
+  const counts = useMemo(() => airportCounts(tagged), [tagged]);
   // Airport: only the flights that took off from or landed at one (each house keeps its own pick), and which way
   const [airport, setAirport] = useState(() => { try { return localStorage.getItem(`adsb:airport:${house}`) || ""; } catch { return ""; } });
   useEffect(() => { try { setAirport(localStorage.getItem(`adsb:airport:${house}`) || ""); } catch { setAirport(""); } }, [house]);
   const pickAirport = (c) => { setAirport(c); try { localStorage.setItem(`adsb:airport:${house}`, c); } catch { /* this visit only */ } };
   const [way, setWay] = useState(() => { try { return localStorage.getItem("adsb:airport-way") || "both"; } catch { return "both"; } });
   const pickWay = (w) => { setWay(w); try { localStorage.setItem("adsb:airport-way", w); } catch { /* this visit only */ } };
+  // Color the map by altitude, or by the airport each flight used (gray: none)
+  const [colorBy, setColorBy] = useState(() => { try { return localStorage.getItem("adsb:color") === "airport" ? "airport" : "altitude"; } catch { return "altitude"; } });
+  const pickColor = (c) => { setColorBy(c); try { localStorage.setItem("adsb:color", c); } catch { /* this visit only */ } };
+  const byAirport = useMemo(() => (colorBy === "airport" ? { house, ends: tagged.ends, live: flying.live, way: airport ? way : "both" } : null),
+    [colorBy, house, tagged, flying, airport, way]);
   useEffect(() => {
     let alive = true;
     const load = () => api("/api/adsb/live", { params: { house } }).then((x) => alive && setLive(x)).catch(() => {});
@@ -168,16 +176,17 @@ export function Adsb() {
 
   const switcher = houses.current.length > 1 && html`<span class="seg" role="group" aria-label="House">${houses.current.map((h) => html`<button key=${h}
     class=${h === house ? "primary" : ""} aria-pressed=${h === house} onClick=${() => pickHouse(h)}>${HOUSES[h] || h}</button>`)}</span>`;
-  if (!d) return html`${switcher && html`<div class="toolbar">${switcher}</div>`}${err ? html`<p class="problem">${err}</p>` : html`<div class="boot">Loading…</div>`}`;
-  const t = d.totals, dist = d.distance, fit = dist?.fit, home = d.home || live?.receiver;
+  // The map and the planes in the air show as soon as they're in; the window's stats (the slowest to work out) fill in after.
+  if (!d && !live) return html`${switcher && html`<div class="toolbar">${switcher}</div>`}${err ? html`<p class="problem">${err}</p>` : html`<div class="boot">Loading…</div>`}`;
+  const t = d?.totals, dist = d?.distance, fit = dist?.fit, home = d?.home || live?.receiver, units = d?.units || live?.units;
   const win = dates(period) ? periodName(period, WINDOWS) : period === "live" ? "6h" : (WINDOWS.find(([w]) => w === period) || WINDOWS[1])[1];
   const feed = live?.feed, air = live?.aircraft || [];
-  const quiet = !t.positions && !live?.kept?.positions;
+  const quiet = d && !t.positions && !live?.kept?.positions;
   const cols = [
     { key: "flight", label: "Flight", fmt: (f, r) => adsbx(r.hex, f || r.hex.toUpperCase()) },
-    { key: "km", label: "Distance", num: true, fmt: (km) => len(d.units, km) },
+    { key: "km", label: "Distance", num: true, fmt: (km) => len(units, km) },
     { key: "bearing", label: "Direction", num: true, fmt: (b) => `${compass(b)} · ${Math.round(b) % 360}°` },
-    { key: "altitude", label: "Altitude", num: true, fmt: (m) => altText(d.units, m) },
+    { key: "altitude", label: "Altitude", num: true, fmt: (m) => altText(units, m) },
     { key: "ts", label: "Heard", num: true, fmt: (ts) => when(ts) },
   ];
   const onMap = view !== "cells" || period === "live";
@@ -187,7 +196,7 @@ export function Adsb() {
     : hide ? air.filter((a) => !through.hexes.has(a.hex)) : air;
   const listed = airport && !counts.some(([c]) => c === airport)
     ? [...counts, [airport, AIRPORTS.find((ap) => ap[0] === airport)?.[1] || airport, { to: 0, from: 0 }]] : counts;
-  const far = (d.farthest || []).map((r) => ({ ...r, bearing: home ? bearing(home, r) : null }));
+  const far = (d?.farthest || []).map((r) => ({ ...r, bearing: home ? bearing(home, r) : null }));
   return html`
     <div class="toolbar">
       ${switcher}
@@ -211,19 +220,25 @@ export function Adsb() {
         <input type="checkbox" checked=${hide} onChange=${(e) => hideThrough(e.target.checked)} /> Hide overflights
         ${hide && html` (${num(period === "live" ? through.hexes.size : through.paths.size)} hidden)`}</label>`}
       ${onMap && airport && html`<span class="muted small">${num(period === "live" ? shownLive.length : shownTracks?.length || 0)} shown</span>`}
+      ${onMap && html`<label class="muted small" title="Color each flight by its altitude, or by the airport it landed at or took off from (gray: none)">Color
+        <select aria-label="Color by" value=${colorBy} onChange=${(e) => pickColor(e.target.value)}>
+          <option value="altitude">Altitude</option><option value="airport">Airport</option>
+        </select></label>`}
     </div>
+    ${err && html`<p class="problem">${err}</p>`}
     <div class="kpis">
       <${Tile} label="In the air now" value=${num(air.filter((a) => a.lat != null).length)} note=${feed?.state === "reading" ? `${num(air.length)} heard` : feed?.state || "…"} />
-      <${Tile} label="Planes" value=${num(t.aircraft)} note=${`in ${win}`} />
-      <${Tile} label="Positions kept" value=${num(t.positions)} note=${t.max_altitude != null ? `highest ${altText(d.units, t.max_altitude)}` : ""} />
-      <${Tile} label="Effective range" value=${fit ? len(d.units, fit.effective_km) : "–"}
-        note=${fit ? `90% of the fit · half within ${len(d.units, fit.r50_km)}` : "needs more planes"} />
-      <${Tile} label="Farthest" value=${len(d.units, dist?.max_km)} note=${dist?.p90_km != null ? `90% within ${len(d.units, dist.p90_km)}` : ""} />
+      <${Tile} label="Planes" value=${t ? num(t.aircraft) : "…"} note=${`in ${win}`} />
+      <${Tile} label="Positions kept" value=${t ? num(t.positions) : "…"} note=${t?.max_altitude != null ? `highest ${altText(units, t.max_altitude)}` : ""} />
+      <${Tile} label="Effective range" value=${fit ? len(units, fit.effective_km) : d ? "–" : "…"}
+        note=${fit ? `90% of the fit · half within ${len(units, fit.r50_km)}` : d ? "needs more planes" : ""} />
+      <${Tile} label="Farthest" value=${d ? len(units, dist?.max_km) : "…"} note=${dist?.p90_km != null ? `90% within ${len(units, dist.p90_km)}` : ""} />
     </div>
     ${quiet && html`<p class="muted">Nothing kept yet.${signedIn() ? html` Set the receiver's feed under <a href="#/settings/adsb">Settings → ADS-B</a>.` : ""}</p>`}
-    <${AdsbMap} key=${house} tracks=${shownTracks}
-      live=${shownLive} home=${home} fit=${fit} cells=${d.cells} view=${view} units=${d.units} sel=${sel} onSel=${setSel} liveOnly=${period === "live"} />
-    ${sel && html`<${Picked} hex=${sel} house=${house} span=${span} live=${air} units=${d.units} onClose=${() => setSel(null)} />`}
+    <${AdsbMap} key=${house} tracks=${shownTracks} live=${shownLive} home=${home} fit=${fit} cells=${d?.cells} view=${view} units=${units}
+      sel=${sel} onSel=${setSel} liveOnly=${period === "live"}
+      airports=${byAirport} />
+    ${sel && html`<${Picked} hex=${sel} house=${house} span=${span} live=${air} units=${units} onClose=${() => setSel(null)} />`}
     ${dist && html`<div class="card">
       <h2>How far</h2>
       <div class="toolbar"><span class="seg" aria-label="Count">${[["aircraft", "Planes (at their farthest)"], ["positions", "Positions"]].map(([v, label]) => html`<button
@@ -234,7 +249,7 @@ export function Adsb() {
       ${fit && html`<p class="muted small">Weibull fit to the cumulative share: shape ${fit.k}, scale ${len(d.units, fit.scale_km)},
         R² ${fit.r2}. Effective range is the distance it puts 90% within; 95% within ${len(d.units, fit.r95_km)}.</p>`}
     </div>`}
-    ${d.heights?.rows?.length > 1 && html`<div class="card">
+    ${d?.heights?.rows?.length > 1 && html`<div class="card">
       <h2>Altitude against distance</h2>
       <p class="muted small">The lowest plane heard at each distance follows the radio horizon (dashed: an antenna 10 m up):
         nearer the ground than that, the curve of the earth hides it.</p>
@@ -242,11 +257,11 @@ export function Adsb() {
     </div>`}
     <div class="card">
       <h2>Long-distance log</h2>
-      ${far.length ? html`<${Table} rows=${far} cols=${cols} initial="km" onPick=${(r) => setSel(r.hex)} />` : html`<p class="muted">Nothing in ${win}.</p>`}
+      ${far.length ? html`<${Table} rows=${far} cols=${cols} initial="km" onPick=${(r) => setSel(r.hex)} />` : html`<p class="muted">${d ? `Nothing in ${win}.` : "Loading…"}</p>`}
       <p class="muted small">Each plane at its farthest position in ${win}. Click one to see it on the map. Positions past 700 km are
         bad decodes and left out.</p>
     </div>
-    ${d.days?.length > 1 && html`<div class="card"><h2>Planes per day</h2><${Days} days=${d.days} /></div>`}
+    ${d?.days?.length > 1 && html`<div class="card"><h2>Planes per day</h2><${Days} days=${d.days} /></div>`}
     <p class="muted small">${live?.kept?.first_ts ? `Kept since ${when(live.kept.first_ts)}.` : ""}
       ${feed?.state && feed.state !== "reading" ? ` Feed: ${feed.state}${feed.error ? ` (${feed.error})` : ""}.` : ""}</p>`;
 }

@@ -34,6 +34,19 @@ def receiver_at(cfg: dict, db, house: str = HOUSES[0]) -> dict | None:
     return {"lat": placed["lat"], "lon": placed["lon"], "from": "receiver"} if placed else None
 
 
+KEPT_TTL = 60
+
+
+def kept(db, house: str) -> dict:
+    """How much a house has kept (db.adsb_summary), worked out at most once a minute (kept on the store): it counts
+    every position kept, and /live is asked every 5 s by each open page."""
+    cache, now = db.__dict__.setdefault("_adsb_kept", {}), time.monotonic()
+    hit = cache.get(house)
+    if not hit or now - hit[0] > KEPT_TTL:
+        hit = cache[house] = (now, db.adsb_summary(house))
+    return hit[1]
+
+
 @router.get("/live")
 def live(house: str = House, rt=Depends(runtime), db=Depends(store)):
     """Every plane with a fresh position now at one house, the feed's state, where the receiver is, how much is kept,
@@ -43,7 +56,7 @@ def live(house: str = House, rt=Depends(runtime), db=Depends(store)):
     st.pop("url", None)                  # a LAN address: nothing a visitor needs
     return {"units": rt.cfg["display"]["units"], "now": int(time.time()), "feed": st, "aircraft": snap["live"],
             "house": house, "houses": [h for h, a in rt.adsb_at.items() if h == HOUSES[0] or a.url()],
-            "receiver": receiver_at(rt.cfg, db, house), "kept": db.adsb_summary(house)}
+            "receiver": receiver_at(rt.cfg, db, house), "kept": kept(db, house)}
 
 
 def _blip(home: dict, a: dict) -> list:
