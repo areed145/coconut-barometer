@@ -7,6 +7,7 @@
 // they're loaded the first time this map opens (vendor/map3d/).
 import { html, useState, useEffect, useRef, useMemo, api, toast, shade, ramp, logShare, isDark, useThemeTick } from "./lib.js";
 import { useFullscreen, mapboxClass } from "./wx_controls.js";
+import { airportOf, airportColor, airportKey } from "./adsb_transit.js";
 
 let loading = null;
 function map3d() {
@@ -86,7 +87,9 @@ const tiles = (cfg) => {
 const stored = (k, fallback) => { try { return localStorage.getItem(k) ?? fallback; } catch { return fallback; } };
 const keep = (k, v) => { try { localStorage.setItem(k, String(v)); } catch { /* this visit only */ } };
 
-export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSel, liveOnly = false }) {
+// airports: color by airport instead of altitude, {house, ends: track -> {from, to}, live: hex -> {from, to}, way}
+// (adsb_transit.js), or null.
+export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSel, liveOnly = false, airports = null }) {
   const wrap = useRef(null), box = useRef(null), lib = useRef(null), map = useRef(null), overlay = useRef(null);
   const [ready, setReady] = useState(false);
   const [is3d, set3d] = useState(stored("adsb:3d", "0") === "1");
@@ -100,7 +103,7 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
     const out = [];
     for (const [hex, a] of now) {
       const p = last.get(hex);
-      if (p && a.ts - p.pts[p.pts.length - 1][3] < 600) out.push({ ...p, pts: [...p.pts, [a.lon, a.lat, a.ground ? null : a.altitude, a.ts, a.ground ? 1 : 0]] });
+      if (p && a.ts - p.pts[p.pts.length - 1][3] < 600) out.push({ ...p, now: true, pts: [...p.pts, [a.lon, a.lat, a.ground ? null : a.altitude, a.ts, a.ground ? 1 : 0]] });
     }
     return out;
   }, [liveOnly, tracks, live]);
@@ -207,7 +210,12 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
   // The layers: drawn again when anything they show changes.
   useEffect(() => {
     if (!ready || !overlay.current) return;
-    const { deck } = lib.current, color = palette(), z = (m) => (is3d && m != null ? m * exag : 0);
+    const { deck } = lib.current, alt = palette(), z = (m) => (is3d && m != null ? m * exag : 0), dark = isDark();
+    // By airport: one color for a whole flight (its ends: the live plane's current flight in the Live window).
+    const code = (p) => airportOf(p.now ? airports.live.get(p.hex) : airports.ends.get(p), airports.way);
+    const tint = (c, a) => [...airportColor(c, airports.house, dark), c ? a : Math.round(a * 0.45)];   // none: gray, and fainter
+    const trackColor = airports ? (d, a) => tint(d.code, a) : (d, a) => d.pts.map(([, , m]) => alt(m, a));
+    const color = airports ? (m, a, hex) => tint(airportOf(airports.live.get(hex), airports.way), a) : (m, a) => alt(m, a);
     const pick = (hex) => { if (map.current) map.current._adsbPicked = true; chose.current(hex); };
     const name = (p) => (p.flight ? `${p.flight} · ${p.hex.toUpperCase()}` : p.hex.toUpperCase());
     const layers = [];
@@ -227,11 +235,15 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
         pickable: true, updateTriggers: { getElevation: [exag], getFillColor: [theme] }, material: false }));
     } else if (shown?.length) {
       const base = (id, data, width, alpha) => new deck.PathLayer({
-        id, data, getPath: (d) => d.pts.map(([lon, lat, alt]) => [lon, lat, z(alt)]), getColor: (d) => d.pts.map(([, , alt]) => color(alt, alpha)),
+        id, data, getPath: (d) => d.pts.map(([lon, lat, alt]) => [lon, lat, z(alt)]), getColor: (d) => trackColor(d, alpha),
         getWidth: width, widthUnits: "pixels", widthMinPixels: 1, jointRounded: true, capRounded: true, pickable: true,
-        onClick: ({ object }) => object && pick(object.hex), updateTriggers: { getPath: [is3d, exag], getColor: [theme] },
+        onClick: ({ object }) => object && pick(object.hex), updateTriggers: { getPath: [is3d, exag], getColor: [theme, airports] },
       });
-      const all = shown.map((p) => ({ ...p, tip: `${name(p)}\n${new Date(p.pts[0][3] * 1000).toLocaleString()}` }));
+      const all = shown.map((p) => {
+        const c = airports && code(p);
+        return { ...p, code: c, tip: `${name(p)}\n${new Date(p.pts[0][3] * 1000).toLocaleString()}${airports ? `\n${c || "no airport"}` : ""}` };
+      });
+      if (airports) all.sort((a, b) => (a.code ? 1 : 0) - (b.code ? 1 : 0));        // the gray ones underneath
       layers.push(base("tracks", all, 2, sel ? 70 : 200));
       if (sel) layers.push(base("chosen", all.filter((p) => p.hex === sel), 4, 255));
       if (is3d) {       // a faint shadow of the chosen track on the ground, to read the height against
@@ -244,22 +256,22 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
     if (is3d && air.length) {
       layers.push(new deck.LineLayer({ id: "stalks", data: air.filter((a) => a.altitude != null),
         getSourcePosition: (a) => [a.lon, a.lat, 0], getTargetPosition: (a) => [a.lon, a.lat, z(a.altitude)],
-        getColor: (a) => color(a.altitude, 110), getWidth: 1, pickable: false, updateTriggers: { getTargetPosition: [exag] } }));
+        getColor: (a) => color(a.altitude, 110, a.hex), getWidth: 1, pickable: false, updateTriggers: { getTargetPosition: [exag], getColor: [theme, airports] } }));
     }
     layers.push(new deck.IconLayer({
       id: "planes", data: air.map((a) => ({ ...a, tip: `${name(a)}\n${altText(units, a.altitude)}${a.speed != null ? ` · ${Math.round(a.speed / 0.514444)} kt` : ""}` })),
       iconAtlas: arrowIcon(), iconMapping: { arrow: { x: 0, y: 0, width: 64, height: 64, mask: true } }, getIcon: () => "arrow",
       getPosition: (a) => [a.lon, a.lat, z(a.altitude)], getAngle: (a) => -(a.track || 0), billboard: false,
-      getSize: (a) => (a.hex === sel ? 30 : 22), sizeUnits: "pixels", getColor: (a) => color(a.altitude, 255), pickable: true,
+      getSize: (a) => (a.hex === sel ? 30 : 22), sizeUnits: "pixels", getColor: (a) => color(a.altitude, 255, a.hex), pickable: true,
       onClick: ({ object }) => object && pick(object.hex),
-      updateTriggers: { getPosition: [is3d, exag], getSize: [sel], getColor: [theme] } }));
+      updateTriggers: { getPosition: [is3d, exag], getSize: [sel], getColor: [theme, airports] } }));
     if (home) {
       layers.push(new deck.ScatterplotLayer({ id: "home", data: [{ ...home, tip: "The receiver" }], getPosition: (d) => [d.lon, d.lat, 0],
         getRadius: 6, radiusUnits: "pixels", getFillColor: [255, 255, 255, 255], getLineColor: [20, 20, 20, 255], lineWidthMinPixels: 2,
         stroked: true, pickable: true }));
     }
     overlay.current.setProps({ layers });
-  }, [ready, shown, live, home, fit, cells, view, units, sel, is3d, exag, theme, liveOnly]);
+  }, [ready, shown, live, home, fit, cells, view, units, sel, is3d, exag, theme, liveOnly, airports]);
 
   const seg = (on, label, click, title) => html`<button class=${on ? "primary" : ""} aria-pressed=${on} title=${title || ""} onClick=${click}>${label}</button>`;
   return html`<div ref=${wrap} class=${mapboxClass(fullscreen, "adsbmapbox")}>
@@ -271,7 +283,10 @@ export function AdsbMap({ tracks, live, home, fit, cells, view, units, sel, onSe
           onInput=${(e) => { const v = Number(e.target.value); setExag(v); keep("adsb:exag", v); }} /></label>`}
       <button onClick=${fullscreen.toggle} title=${fullscreen.full ? "Leave full screen" : "Full screen"} aria-label=${fullscreen.full ? "Leave full screen" : "Full screen"}>${fullscreen.full ? "✕" : "⛶"}</button>
     </div>
-    <div class="adsbkey"><span>${units === "imperial" ? "0 ft" : "0 m"}</span><span class="ramp" style=${`background:${ramp()}`}></span>
-      <span>${units === "imperial" ? "41,000 ft" : "12,500 m"}</span></div>
+    ${airports && !(view === "cells" && !liveOnly)
+      ? html`<div class="adsbkey">${airportKey(airports.house, isDark()).map(([label, c]) => html`<span key=${label} class="adsbswatch">
+          <i style=${`background:rgb(${c.join(",")})`}></i>${label}</span>`)}</div>`
+      : html`<div class="adsbkey"><span>${units === "imperial" ? "0 ft" : "0 m"}</span><span class="ramp" style=${`background:${ramp()}`}></span>
+      <span>${units === "imperial" ? "41,000 ft" : "12,500 m"}</span></div>`}
   </div>`;
 }

@@ -10,6 +10,8 @@ Every plane's track over the window, colored by altitude along the site's gradie
 
 **Hide overflights** drops planes just passing through: flights that stayed high and roughly level and flew straight. That leaves the planes climbing, descending and circling nearby.
 
+**Color: Airport** colors each flight by the airport it landed at, or else took off from, instead of by altitude. Each house's three busiest airports get their own color (Lake: IAH, CXO and DWH; Hewie: IAH, HOU and DWH), the other airports share one, and a flight that used none is a faint gray, drawn underneath. With the Airport filter on Departures, it goes by where each flight took off. Hover a track to see its airport.
+
 ## Range and altitude
 
 <figure markdown>

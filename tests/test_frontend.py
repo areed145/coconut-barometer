@@ -383,6 +383,31 @@ class FrontendTest(unittest.TestCase):
             "paths": ["aaa", "fff"], "hexes": ["aaa", "ddd"]})
 
     @unittest.skipUnless(NODE, "needs Node")
+    def test_adsb_tags_split_and_airport_colors(self):
+        """The tracks are tagged once (trackTags) and only the planes in the air on each live refresh (liveTags), with
+        the same answer as both at once; color by airport follows the airport (each house's three, the rest Other,
+        gray for none) and the end the Airport filter's way picks."""
+        script = r"""
+          const { trackTags, liveTags, overflights, airportOf, airportColor, airportKey } = await import("file://%s");
+          const FT = 0.3048, LAKE = { lat: 30.373, lon: -95.619 };
+          const toCXO = Array.from({ length: 20 }, (_, i) => [-95.42 + 0.005 * i / 19, 30.6 - 0.23 * i / 19, (6000 - i * 260) * FT, 1000 + i * 15, 0]);
+          const tracks = [{ hex: "ccc", pts: toCXO }], live = [{ hex: "ccc", lat: 30.37, lon: -95.415, altitude: 900 * FT, ts: 1300 }];
+          const t = trackTags(tracks, LAKE), l = liveTags(live, t, LAKE), o = overflights(tracks, live, LAKE);
+          const e = { from: "IAH", to: "HOU" };
+          console.log(JSON.stringify({ same: [...l.live] .length === [...o.live].length && l.live.get("ccc").to === o.live.get("ccc").to,
+            liveTo: l.live.get("ccc").to, noTracks: liveTags(live, null, LAKE).live.get("ccc").to,
+            of: [airportOf(e), airportOf(e, "from"), airportOf({ from: "IAH", to: null }), airportOf(undefined)],
+            lake: ["IAH", "CXO", "DWH", "HOU", null].map((c) => airportColor(c, "lake", false)),
+            hewieHOU: airportColor("HOU", "hewie", true), key: airportKey("hewie", false).map(([c]) => c) }));
+        """ % os.path.join(STATIC, "js", "adsb_transit.js")
+        r = subprocess.run([NODE, "--input-type=module", "-e", script], capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), {
+            "same": True, "liveTo": "CXO", "noTracks": "CXO", "of": ["HOU", "IAH", "IAH", None],
+            "lake": [[37, 125, 224], [244, 114, 48], [0, 184, 148], [45, 45, 45], [150, 150, 150]],
+            "hewieHOU": [231, 102, 36], "key": ["IAH", "HOU", "DWH", "Other", "None"]})
+
+    @unittest.skipUnless(NODE, "needs Node")
     def test_lightning_merges_only_whats_new(self):
         """#94: each answer's minutes replace the ones held, and what's older than wanted is dropped."""
         script = r"""
