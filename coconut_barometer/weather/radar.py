@@ -6,8 +6,8 @@ rain and storm alerts need (alerts.py).
   has changed (If-Modified-Since). Its GRIB2 data (grib.py) is a PNG, so Pillow decodes it, once, and it's used twice:
     the map    the whole US, each US_BLOCK×US_BLOCK block kept at its strongest (~2 km, so a core isn't averaged
                away), cleaned of specks, and traced (contourpy) at two LEVELS of detail into a shape per BAND_STEP
-               dBZ level and up (encode()). A request gets the fine level for the part of the US in view when zoomed
-               in, the coarse one zoomed out (view()); the browser draws them on one canvas, colored from Settings →
+               dBZ level and up (encode()), the fine one with each storm's peak kept (smoothed()). A request gets the
+               fine level for the part of the US in view when zoomed in, the coarse one zoomed out (view()); the browser draws them on one canvas, colored from Settings →
                Display → Radar colors. Shrinking first keeps the memory down (~170 MB at the peak, not ~500).
     alerts     MARGIN degrees around the stations at the full ~1 km, cleaned (not smoothed): the distance from
                each station to the nearest rain.
@@ -49,9 +49,12 @@ MIN_DBZ = 15             # weaker is left out (drizzle, and what's left of clutt
 SPECK_PX = 6             # connected echo smaller than this many ~1 km² pixels is dropped
 US_BLOCK, US_SPECK = 2, 2   # the map's whole-US field: ~2 km pixels (each 2×2 block at its strongest), and specks
 # The map's two levels of detail, both from that field: name -> (Gaussian sigma in its pixels, traced on every n-th
-# pixel, coordinates in whole 1/q degrees). Fine is ~2 km, sent only for the part of the US in view; coarse is ~8 km
+# pixel, coordinates in whole 1/q degrees, whether the storms' peaks are kept:
+# smoothed()). Fine is ~2 km, sent only for the part of the US in view; coarse is ~8 km
 # for the whole US, zoomed out, where a screen pixel is several km anyway.
-LEVELS = {"fine": (1.0, 1, 1000), "coarse": (2.0, 4, 100)}
+LEVELS = {"fine": (1.0, 1, 1000, True), "coarse": (2.0, 4, 100, False)}
+PEAK_PX = 2              # a peak is the strongest square this far each way (5 x 5, ~10 km): smoothed()
+PEAK_AREA = 0.25         # with peaks kept, the smallest ring drawn, in squares (otherwise 1): a small storm's core is under one
 FINE_ZOOM = 6            # the map's zoom from which the fine level is sent (a pixel is ~2 km there)
 SAME_CELL_KM = 8         # cells this close are one storm seen by more than one radar
 # A storm's track across refreshes (#71): a cell this close to where an earlier one should be by now continues it
@@ -126,22 +129,43 @@ def clean(dbz: np.ndarray, speck_px: int = SPECK_PX, floor: float = MIN_DBZ) -> 
     return dbz
 
 
-def encode(field: dict, z: np.ndarray, smooth: float, thin: int, q: int, bands=None) -> list[list]:
+def smoothed(z: np.ndarray, sigma: float, peaks: bool = False) -> np.ndarray:
+    """z through a Gaussian. That alone takes a small storm's 48 dBZ core down to 30, so with `peaks` each peak (the
+    strongest square within PEAK_PX) gets back what it lost, fading out around it as the same Gaussian does. Where two
+    peaks' bumps meet, the larger counts, not their sum, and no bump goes over the strongest square nearby.
+    Sky Cam's sky/mrms.py (areed145/homelab) has the same steps."""
+    from scipy import ndimage
+
+    out = ndimage.gaussian_filter(z, sigma)
+    if not peaks:
+        return out
+    near = ndimage.maximum_filter(z, 2 * PEAK_PX + 1)
+    y, x = np.nonzero((z > 0) & (z == near))
+    lost, add, r = (z - out)[y, x], np.zeros_like(out), math.ceil(3 * sigma)
+    for dy in range(-r, r + 1):
+        for dx in range(-r, r + 1):
+            yy, xx = y + dy, x + dx
+            ok = (yy >= 0) & (yy < z.shape[0]) & (xx >= 0) & (xx < z.shape[1])
+            at = yy[ok], xx[ok]                # a square once at most, so a plain assignment will do
+            add[at] = np.maximum(add[at], lost[ok] * np.float32(math.exp(-(dx * dx + dy * dy) / (2 * sigma * sigma))))
+    return out + np.clip(add, 0, np.maximum(near - out, 0))
+
+
+def encode(field: dict, z: np.ndarray, smooth: float, thin: int, q: int, peaks: bool = False, bands=None) -> list[list]:
     """The map's shapes at one level of detail: for each BAND_STEP dBZ level (or each of `bands`: the rain totals'
     mm, qpe.py), everything at that level *or above*
     (so the bands are drawn stacked, lowest first, and neighbors can't show a seam between them: #67), as
     [dbz, [poly, ...]], each poly as shapes.py has it, in whole 1/q degrees. The text is made once, here: a request
     picks the polys in view and joins their texts (view())."""
     import contourpy
-    from scipy import ndimage
 
-    grid = ndimage.gaussian_filter(z, smooth)[::thin, ::thin][::-1]     # south at row 0, for ascending y
+    grid = smoothed(z, smooth, peaks)[::thin, ::thin][::-1]     # south at row 0, for ascending y
     ny, nx = grid.shape
     di, dj = field["di"] * thin, field["dj"] * thin
     xs = field["west"] + np.arange(nx) * di
     ys = field["north"] - (ny - 1 - np.arange(ny)) * dj
     gen = contourpy.contour_generator(xs, ys, grid, fill_type=contourpy.FillType.OuterOffset)
-    min_area = di * dj                     # a ring smaller than one traced cell is a speck or a pinhole
+    min_area = di * dj * (PEAK_AREA if peaks else 1)   # a ring smaller than one traced cell is a speck or a pinhole
     out = []
     for lo in range(MIN_DBZ, BAND_TOP + 1, BAND_STEP) if bands is None else bands:
         points, offsets = gen.filled(lo, 1000)
