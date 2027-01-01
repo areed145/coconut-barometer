@@ -72,6 +72,28 @@ def blob(west_km: float, dbz: float = 40, radius_px: int = 5) -> np.ndarray:
 
 
 class FrameTest(unittest.TestCase):
+    def test_a_small_storms_peak_is_kept_zoomed_in(self):
+        z = np.zeros((40, 40), np.float32)
+        z[18:21, 18:21], z[19, 19] = 30, 48
+        z[19, 21] = 40                                                 # a weaker echo by it: no peak of its own
+        plain, kept = R.smoothed(z, 1.0), R.smoothed(z, 1.0, True)
+        self.assertLess(plain.max(), 35)
+        self.assertAlmostEqual(float(kept.max()), 48, places=3)
+        self.assertEqual(np.unravel_index(kept.argmax(), kept.shape), (19, 19))
+        lost = 48 - plain[19, 19]
+        self.assertAlmostEqual(float((kept - plain)[18, 19]), lost * math.exp(-0.5), places=3)
+        self.assertEqual(np.abs(kept - plain)[:, 23:].max(), 0)        # away from it, as it was
+        z = np.zeros((40, 40), np.float32)
+        z[10:30, 10:30] = 45                                           # a wide, even storm: never over what was measured
+        self.assertLessEqual(float(R.smoothed(z, 1.0, True).max()), 45.001)
+        z = np.zeros((40, 40), np.float32)
+        z[0, 0] = 48                                                   # at the edge
+        self.assertAlmostEqual(float(R.smoothed(z, 1.0, True)[0, 0]), 48, places=3)
+        frame = frame_of(blob(20, dbz=48, radius_px=2))                # ~5 km across
+        top = {n: max((b[0] for b in frame["levels"][n]), default=0) for n in R.LEVELS}
+        self.assertGreaterEqual(top["fine"], 41)
+        self.assertLess(top["coarse"], 30)
+
     def test_decode_crop_clean_and_trace(self):
         msg = R.decode(grib(blob(20)))
         self.assertEqual((msg["t"], msg["la1"], msg["lo1"], msg["ni"], msg["nj"]), (T, 31.0, -96.5, 200, 200))
